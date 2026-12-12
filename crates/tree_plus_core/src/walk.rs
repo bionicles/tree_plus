@@ -7,7 +7,7 @@ use rayon::prelude::*;
 
 use crate::config::TreePlusConfig;
 use crate::count::count_tokens_lines;
-use crate::extract::extract_components;
+use crate::extract::try_extract_components;
 use crate::ignore::{
     amortize_globs, is_glob, parse_ignore, should_ignore, AmortizedGlobs, IgnorePatterns,
 };
@@ -189,8 +189,19 @@ pub fn from_file(file_path: &Path, config: &TreePlusConfig) -> TreePlus {
     let mut node = TreePlus::new(Category::File, name);
     node.token_count = counts.n_tokens;
     node.line_count = counts.n_lines;
+    if config.lean.trust {
+        if !node.name.to_ascii_lowercase().ends_with(".lean") {
+            return node;
+        }
+        if counts.n_tokens > config.max_tokens {
+            node.components
+                .push("[skipped] Lean source exceeds token limit".into());
+            return node;
+        }
+    }
     if !config.concise && counts.n_tokens <= config.max_tokens {
-        node.components = extract_components(file_path, config.syntax);
+        node.components =
+            try_extract_components(file_path, config.syntax, config.lean).unwrap_or_default();
     }
     node
 }

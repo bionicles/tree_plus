@@ -89,6 +89,8 @@ Options:
   -v, -V, --version            Print the version and exit.
   -d, -D, --debug              Enables $DEBUG_TREE_PLUS.
   -s, -S, --syntax             DISABLE Syntax Highlighting.
+  --lean-names                 Shorten named Lean declarations to their kind
+                               and name.
   -c, -C, --concise            Omit module components. (False)
   --yc, --hn                   Include ycombinator (False)
   -n, -N, --number INTEGER     number of results (--yc mode only, default 3)
@@ -108,6 +110,61 @@ Options:
 ```
 <!-- t5-end -->
 
+
+## Exploring Lean 4 projects
+
+Both the Python CLI and the Rust binaries (`tree_plus` and `tprs`) can map
+Lean source without building the project. Start with the file sizes, scan the
+names, then read the statements in a module of interest.
+
+```sh
+cargo build --release --bin tprs
+target/release/tprs -c -g '*.lean' ../sat/drift
+target/release/tprs --public -n --lean-names -g '*.lean' ../sat/drift
+target/release/tprs -n --trust -g '*.lean' ../sat/drift
+python -m tree_plus_cli ../sat/drift/DriftCore.lean
+```
+
+The default outline keeps imports, namespaces, section headings, variables and
+declaration signatures in source order. It preserves multiline propositions,
+including local `let` bindings, and omits proofs, definition bodies and
+constructor lists. For example, the [Lean 4.36 Drift fixture](tests/lean/DriftCore.lean)
+includes this statement.
+
+```lean
+theorem xorVec_assoc {n : Nat} (x y z : Vec n) :
+    xorVec (xorVec x y) z = xorVec x (xorVec y z)
+```
+
+`--lean-names` shows `theorem xorVec_assoc` and retains the surrounding
+headings and imports. Anonymous examples and instances keep their statements.
+The Rust CLI shows line ranges, field and constructor counts, and trust badges. For example, running
+`tprs --public -n --lean-names ../sat/drift/DriftZQCDNLQ.lean` shows
+entries like these in the migrated source.
+
+```text
+├── :L325-336 structure ZqWorkerState (10 fields)
+├── :L420-659 theorem zqCdclStep_spec
+├── :L955-962 inductive ZQStrategy (6 ctors)
+```
+
+- `--public` hides explicitly `private` declarations. Lean module visibility,
+  generated names and re-exports require the compiler.
+- Lean line numbers are on by default (`-n` or `--line-numbers`). Use
+  `--no-line-numbers` to hide them. Ranges are inclusive from the
+  declaration line through its body, excluding preceding documentation and
+  standalone attributes. The generic TODO/BUG/NOTE list stays unnumbered.
+- `--trust` filters Lean outlines to declarations with `[axiom]`, `[opaque]`,
+  `[unsafe]` or `[sorry]` badges. The last also covers `admit` and `sorryAx`.
+  Use it without `--public` to include private dependencies. Badges describe
+  syntax in the current declaration. They do not establish whether a theorem
+  depends on an axiom. Use Lean's `#print axioms` for that.
+- Counts describe directly written constructors and fields. Inherited
+  fields and unusual binder or macro syntax can change the compiler's count.
+
+The default ignore list skips `.lake` dependencies. Use `--override` to
+include them. This is a source outline. It does not expand macros, resolve
+names or check proofs. Unusual layouts and custom commands can be missed.
 
 ## Example Output:
 - [ ] Demonstrate Parsed Checkboxes
@@ -1782,17 +1839,24 @@ python -m tree_plus_cli -s -i group_todo tests/more_languages
 │   │           phoneNumber: String                                                                                             
 │   │       )                                                                                                                   
 │   ├── 📄 test.lean (289 tokens, 42 lines)
-│   │   ├── # Advanced Topics in Group Theory                                                                                   
-│   │   ├── section GroupDynamics                                                                                               
-│   │   ├── lemma group_stability (G : Type*) [Group G] (H : Subgroup G)                                                        
-│   │   ├── theorem subgroup_closure {G : Type*} [Group G] (S : Set G)                                                          
-│   │   ├── axiom group_homomorphism_preservation {G H : Type*} [Group G] [Group H] (f : G → H)                                 
-│   │   ├── end GroupDynamics                                                                                                   
-│   │   ├── section ConstructiveApproach                                                                                        
-│   │   ├── lemma finite_group_order (G : Type*) [Group G] [Fintype G]                                                          
-│   │   ├── lemma complex_lemma {X Y : Type*} [SomeClass X] [AnotherClass Y]                                                    
-│   │   │     (f : X → Y) (g : Y → X)                                                                                           
-│   │   └── end ConstructiveApproach                                                                                            
+│   │   ├── # Advanced Topics in Group Theory
+│   │   ├── section GroupDynamics
+│   │   ├── lemma group_stability (G : Type*) [Group G] (H : Subgroup G) :
+│   │   │     ∀ g ∈ G, ∃ h ∈ H, g * h = h * g
+│   │   ├── theorem subgroup_closure {G : Type*} [Group G] (S : Set G) :
+│   │   │     ∃ H : Subgroup G, S ⊆ H ∧ ∀ K : Subgroup G, S ⊆ K → H ≤ K
+│   │   ├── axiom group_homomorphism_preservation {G H : Type*} [Group G] [Group H] (f : G → H) :
+│   │   │     IsGroupHomomorphism f → ∀ x y ∈ G, f(x * y) = f(x) * f(y)
+│   │   ├── end GroupDynamics
+│   │   ├── section ConstructiveApproach
+│   │   ├── variable {Ω : Type*} [Fintype Ω]
+│   │   ├── lemma finite_group_order (G : Type*) [Group G] [Fintype G] :
+│   │   │     ∃ n : ℕ, ∀ g ∈ G, g ^ n = 1
+│   │   ├── example : ∀ (n : ℕ), n + 0 = n
+│   │   ├── lemma complex_lemma {X Y : Type*} [SomeClass X] [AnotherClass Y]
+│   │   │     (f : X → Y) (g : Y → X) :
+│   │   │     ∀ x ∈ X, f (g x) = x
+│   │   └── end ConstructiveApproach
 │   ├── 📄 test.capnp (117 tokens, 30 lines)
 │   │   ├── struct Employee                                                                                                     
 │   │   ├──   id @0 :Int32                                                                                                      

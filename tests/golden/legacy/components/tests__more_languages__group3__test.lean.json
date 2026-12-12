@@ -3,13 +3,15 @@
  "components": [
   "# Advanced Topics in Group Theory",
   "section GroupDynamics",
-  "lemma group_stability (G : Type*) [Group G] (H : Subgroup G)",
-  "theorem subgroup_closure {G : Type*} [Group G] (S : Set G)",
-  "axiom group_homomorphism_preservation {G H : Type*} [Group G] [Group H] (f : G → H)",
+  "lemma group_stability (G : Type*) [Group G] (H : Subgroup G) :\n  ∀ g ∈ G, ∃ h ∈ H, g * h = h * g",
+  "theorem subgroup_closure {G : Type*} [Group G] (S : Set G) :\n  ∃ H : Subgroup G, S ⊆ H ∧ ∀ K : Subgroup G, S ⊆ K → H ≤ K",
+  "axiom group_homomorphism_preservation {G H : Type*} [Group G] [Group H] (f : G → H) :\n  IsGroupHomomorphism f → ∀ x y ∈ G, f(x * y) = f(x) * f(y)",
   "end GroupDynamics",
   "section ConstructiveApproach",
-  "lemma finite_group_order (G : Type*) [Group G] [Fintype G]",
-  "lemma complex_lemma {X Y : Type*} [SomeClass X] [AnotherClass Y]\n  (f : X → Y) (g : Y → X)",
+  "variable {Ω : Type*} [Fintype Ω]",
+  "lemma finite_group_order (G : Type*) [Group G] [Fintype G] :\n  ∃ n : ℕ, ∀ g ∈ G, g ^ n = 1",
+  "example : ∀ (n : ℕ), n + 0 = n",
+  "lemma complex_lemma {X Y : Type*} [SomeClass X] [AnotherClass Y]\n  (f : X → Y) (g : Y → X) :\n  ∀ x ∈ X, f (g x) = x",
   "end ConstructiveApproach"
  ]
 }

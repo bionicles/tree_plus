@@ -6,6 +6,7 @@
 //! `tree_plus_src/parse_file.py` because legacy behavior depends on them.
 
 pub mod data;
+pub mod lean;
 pub mod markdown;
 pub mod markers;
 pub mod simple;
@@ -109,11 +110,10 @@ const MARKDOWN_EXTENSIONS: &[&str] = &[".md", ".markdown", ".mdx", ".mdc"];
 /// Rust port version 1. Files still get TODO/BUG/NOTE markers; component
 /// extraction is tracked in docs/language-roadmap.md.
 const DEFERRED_EXTENSIONS: &[&str] = &[
-    ".php", ".kt", ".swift", ".sh", ".ps1", ".zig", ".rb", ".sql", ".graphql", ".cs", ".jl",
-    ".scala", ".java", ".pl", ".hs", ".fs", ".lisp", ".clj", ".scm", ".el", ".rkt", ".erl", ".hrl",
-    ".capnp", ".proto", ".tex", ".lean", ".f", ".for", ".f77", ".f90", ".f95", ".f03", ".f08",
-    ".tf", ".thy", ".lua", ".tcl", ".m", ".r", ".nb", ".wl", ".matlab", ".ml", ".cbl", ".cobol",
-    ".apl", ".metal", ".wgsl", ".html",
+    ".php", ".kt", ".swift", ".sh", ".ps1", ".zig", ".rb", ".cs", ".jl", ".scala", ".java", ".pl",
+    ".hs", ".fs", ".lisp", ".clj", ".scm", ".el", ".rkt", ".erl", ".hrl", ".capnp", ".tex", ".f",
+    ".for", ".f77", ".f90", ".f95", ".f03", ".f08", ".tf", ".thy", ".lua", ".tcl", ".m", ".r",
+    ".nb", ".wl", ".matlab", ".ml", ".cbl", ".cobol", ".apl", ".metal", ".wgsl", ".html",
 ];
 
 /// Whether this extension is deferred (legacy support, no Rust port yet).
@@ -126,10 +126,14 @@ pub fn is_deferred_extension(ext: &str) -> bool {
 /// `syntax` mirrors the legacy flag: when false, Rust enum components are
 /// rich-markup-escaped exactly like the legacy renderer expected.
 pub fn extract_components(path: &Path, syntax: bool) -> Vec<String> {
-    try_extract_components(path, syntax).unwrap_or_default()
+    try_extract_components(path, syntax, lean::Options::default()).unwrap_or_default()
 }
 
-fn try_extract_components(path: &Path, syntax: bool) -> ExtractResult {
+pub(crate) fn try_extract_components(
+    path: &Path,
+    syntax: bool,
+    lean_options: lean::Options,
+) -> ExtractResult {
     let path_str = path.to_string_lossy().replace('\\', "/");
     let (base_path, ext) = splitext_lower(&path_str);
     let file_name = base_path
@@ -207,6 +211,10 @@ fn try_extract_components(path: &Path, syntax: bool) -> ExtractResult {
         e if C_EXTENSIONS.contains(&e) => treesitter::c_cpp::extract(&content, e)?,
         ".rs" => treesitter::rust::extract(&content, syntax)?,
         ".go" => treesitter::go::extract(&content)?,
+        ".lean" => lean::outline(&content, lean_options),
+        ".sql" => simple::sql(&content),
+        ".graphql" => simple::graphql(&content),
+        ".proto" => simple::protobuf(&content),
         ".jsonl" => data::extract_jsonl(&content)?,
         ".env" => simple::dot_env(&content),
         ".txt" => {
@@ -225,7 +233,7 @@ fn try_extract_components(path: &Path, syntax: bool) -> ExtractResult {
     };
 
     // markers skip exactly .txt and .md (legacy quirk: not .markdown/.mdx)
-    if ext == ".txt" || ext == ".md" {
+    if ext == ".txt" || ext == ".md" || (ext == ".lean" && lean_options.trust) {
         Ok(components)
     } else {
         let mut total = markers::extract_markers(&content);

@@ -4,6 +4,7 @@
 //! (local filesystem mode). Web/HN modes are deferred; see
 //! docs/rust-port-differences.md.
 
+use std::io::{self, Write};
 use std::time::Instant;
 
 use clap::Parser;
@@ -50,6 +51,26 @@ struct Cli {
     #[arg(short = 'c', long = "concise")]
     concise: bool,
 
+    /// Shorten named Lean declarations to their kind and name.
+    #[arg(long)]
+    lean_names: bool,
+
+    /// Hide explicitly private Lean declarations.
+    #[arg(long, alias = "hide-private")]
+    public: bool,
+
+    /// Show inclusive Lean source line ranges (default).
+    #[arg(short = 'n', long, alias = "lines", overrides_with = "no_line_numbers")]
+    line_numbers: bool,
+
+    /// Omit Lean source line ranges.
+    #[arg(long)]
+    no_line_numbers: bool,
+
+    /// Show only Lean declarations marked axiom, opaque, unsafe or sorry.
+    #[arg(long, conflicts_with = "concise")]
+    trust: bool,
+
     /// A shorthand for tiktoken with the 'gpt-4o' tokenizer (unsupported in
     /// the Rust port: errors explicitly).
     #[arg(short = 't', long = "tiktoken")]
@@ -68,13 +89,19 @@ struct Cli {
     paths: Vec<String>,
 }
 
-fn main() {
+fn main() -> io::Result<()> {
+    match run() {
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
+fn run() -> io::Result<()> {
     let start = Instant::now();
     let cli = Cli::parse();
 
     if cli.version {
-        println!("{VERSION}");
-        return;
+        return writeln!(io::stdout().lock(), "{VERSION}");
     }
 
     let tokenizer = match (cli.tiktoken, cli.tokenizer_name.as_deref()) {
@@ -97,6 +124,13 @@ fn main() {
         override_ignore: cli.override_ignore,
         globs: cli.glob.clone(),
         concise: cli.concise,
+        lean: tree_plus_core::extract::lean::Options {
+            annotate: true,
+            names: cli.lean_names,
+            public: cli.public,
+            line_numbers: cli.line_numbers || !cli.no_line_numbers,
+            trust: cli.trust,
+        },
         tokenizer,
         syntax: false,
         max_tokens: tree_plus_core::config::MAX_TOKENS,
@@ -113,7 +147,8 @@ fn main() {
     let root = from_seeds(&cli.paths, &config);
 
     let width = terminal_width();
-    print!("{}", render_to_string(&root, width));
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    out.write_all(render_to_string(&root, width).as_bytes())?;
 
     let og_ignore = format_tuple(&cli.ignore);
     let globs = format_tuple(&cli.glob);
@@ -129,7 +164,8 @@ fn main() {
         root.stats(),
         start.elapsed().as_secs_f64()
     ));
-    println!("{footer}");
+    writeln!(out, "{footer}")?;
+    out.flush()
 }
 
 /// Python tuple repr for the footer line, e.g. `('a',)` / `()` / `None`.

@@ -86,9 +86,60 @@
 ├── 📄 ruby_test.rb (138 tokens, 37 lines)
 ├── 📄 swift_test.swift (469 tokens, 110 lines)
 ├── 📄 test.lean (289 tokens, 42 lines)
+│   ├── # Advanced Topics in Group Theory
+│   ├── section GroupDynamics
+│   ├── lemma group_stability (G : Type*) [Group G] (H : Subgroup G) :
+│   │     ∀ g ∈ G, ∃ h ∈ H, g * h = h * g
+│   ├── theorem subgroup_closure {G : Type*} [Group G] (S : Set G) :
+│   │     ∃ H : Subgroup G, S ⊆ H ∧ ∀ K : Subgroup G, S ⊆ K → H ≤ K
+│   ├── axiom group_homomorphism_preservation {G H : Type*} [Group G] [Group H]
+│   │   (f : G → H) :
+│   │     IsGroupHomomorphism f → ∀ x y ∈ G, f(x * y) = f(x) * f(y)
+│   ├── end GroupDynamics
+│   ├── section ConstructiveApproach
+│   ├── variable {Ω : Type*} [Fintype Ω]
+│   ├── lemma finite_group_order (G : Type*) [Group G] [Fintype G] :
+│   │     ∃ n : ℕ, ∀ g ∈ G, g ^ n = 1
+│   ├── example : ∀ (n : ℕ), n + 0 = n
+│   ├── lemma complex_lemma {X Y : Type*} [SomeClass X] [AnotherClass Y]
+│   │     (f : X → Y) (g : Y → X) :
+│   │     ∀ x ∈ X, f (g x) = x
+│   └── end ConstructiveApproach
 ├── 📄 test.capnp (117 tokens, 30 lines)
 ├── 📄 test.graphql (66 tokens, 21 lines)
+│   ├── type Query
+│   ├──     getBooks: [Book]
+│   ├──     getAuthors: [Author]
+│   ├── type Mutation
+│   ├──     addBook(title: String, author: String): Book
+│   ├──     removeBook(id: ID): Book
+│   ├── type Book
+│   ├──     id: ID
+│   ├──     title: String
+│   ├──     author: Author
+│   ├── type Author
+│   ├──     id: ID
+│   ├──     name: String
+│   └──     books: [Book]
 ├── 📄 test.proto (142 tokens, 34 lines)
+│   ├── syntax = "proto3"
+│   ├── service EmployeeService
+│   ├──     rpc GetEmployee(EmployeeId) returns (EmployeeInfo)
+│   ├──     rpc AddEmployee(EmployeeData) returns (EmployeeInfo)
+│   ├──     rpc UpdateEmployee(EmployeeUpdate) returns (EmployeeInfo)
+│   ├── message EmployeeId
+│   ├──     int32 id = 1
+│   ├── message EmployeeInfo
+│   ├──     int32 id = 1
+│   ├──     string name = 2
+│   ├──     string role = 3
+│   ├── message EmployeeData
+│   ├──     string name = 1
+│   ├──     string role = 2
+│   ├── message EmployeeUpdate
+│   ├──     int32 id = 1
+│   ├──     string name = 2
+│   └──     string role = 3
 ├── 📄 test.sqlite (0 tokens, 0 lines)
 │   ├── students table:
 │   ├──    id integer primary key

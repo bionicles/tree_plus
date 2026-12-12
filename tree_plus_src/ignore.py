@@ -26,6 +26,7 @@ DEFAULT_IGNORE_FROZENSET = frozenset(
         ".hypothesis",
         ".idea",
         ".ipynb_checkpoints",
+        ".lake",
         ".pytest_cache",
         ".rustc_info.json",
         ".vscode",

@@ -45,9 +45,6 @@ def unify_tree_symbols(tree_string):
         # Add mappings for the characters causing the test failures
         tree_string = tree_string.replace("\u2517", "\u2514")  # '┗' in Ubuntu/MacOS
         tree_string = tree_string.replace("\u2501", "\u2500")  # '━' in Ubuntu/MacOS
-
-        # Additional mappings for the characters in the test failures
-        tree_string = tree_string.replace("\u2514\u2500\u2500", "\u2517\u2501\u2501")
     return tree_string
 
 

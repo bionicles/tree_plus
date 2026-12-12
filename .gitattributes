@@ -1,0 +1,2 @@
+# Character-count snapshots depend on identical fixture bytes on every OS.
+tests/** text=auto eol=lf

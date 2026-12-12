@@ -36,6 +36,7 @@ from bs4 import Tag, NavigableString
 from bs4 import BeautifulSoup, PageElement
 from natsort import os_sorted
 
+from tree_plus_src.lean import compact as compact_lean
 from tree_plus_src import (
     debug_print,
     parse_file,
@@ -469,7 +470,11 @@ def _into_rich_tree(*, root: Optional[TreePlus] = None) -> Tree:
             label += f" ({root.n_lines:,} line{'' if root.n_lines == 1 else 's'})"
         rich_tree = _make_rich_tree(label)
         for subtree in root.subtrees:
-            rich_tree.add(subtree)  # type: ignore
+            # Rich markup would silently erase terms like [v] and [simp].
+            if isinstance(subtree, str) and str(root.name).lower().endswith(".lean"):
+                rich_tree.add(Text(subtree))
+            else:
+                rich_tree.add(subtree)  # type: ignore
     elif root.category is Category.FOLDER:
         debug_print(f"{root.name} as folder")
         label = (
@@ -616,6 +621,7 @@ def from_seed(
     syntax_highlighting: bool = False,
     override_ignore: bool = False,
     concise: bool = False,
+    lean_names: bool = False,
 ) -> TreePlus:
     "PUBLIC: Construct a TreePlus from maybe_seed = Union[str, TreePlus] or None"
     debug_print(
@@ -630,6 +636,7 @@ def from_seed(
         override_ignore=override_ignore,
         tokenizer_name=tokenizer_name,
         concise=concise,
+        lean_names=lean_names,
     )
 
 
@@ -641,6 +648,7 @@ def from_seeds(
     syntax_highlighting: bool = False,
     override_ignore: bool = False,
     concise: bool = False,
+    lean_names: bool = False,
     tokenizer_name: TokenizerName = TokenizerName.WC,
     regex_timeout: Optional[float] = None,
 ) -> TreePlus:
@@ -670,6 +678,7 @@ def from_seeds(
             maybe_globs=maybe_globs,
             syntax_highlighting=syntax_highlighting,
             concise=concise,
+            lean_names=lean_names,
             tokenizer_name=tokenizer_name,
             regex_timeout=regex_timeout,
         )
@@ -711,6 +720,7 @@ def _map_seeds(
     tokenizer_name: TokenizerName = TokenizerName.WC,
     regex_timeout: Optional[float] = None,
     concise: bool = False,
+    lean_names: bool = False,
 ) -> Tuple[TreePlus, ...]:
     "PRIVATE (MAPPER): grow a forest from a tuple of seed strings"
     debug_print(f"_map_seeds {seeds=}, {maybe_ignore=}, {maybe_globs=}")
@@ -814,6 +824,7 @@ def _map_seeds(
             tokenizer_name=tokenizer_name,
             regex_timeout=regex_timeout,
             concise=concise,
+            lean_names=lean_names,
             is_url=is_url,
         )
         assert isinstance(seed_tree_plus, TreePlus)
@@ -841,6 +852,7 @@ def _from_seed(
     tokenizer_name: TokenizerName = TokenizerName.WC,
     regex_timeout: Optional[float] = None,
     concise: bool = False,
+    lean_names: bool = False,
     is_url: bool = False,
 ) -> TreePlus:
     "PRIVATE: dispatcher to either file or folder"
@@ -869,6 +881,7 @@ def _from_seed(
                     tokenizer_name=tokenizer_name,
                     regex_timeout=regex_timeout,
                     concise=concise,
+                    lean_names=lean_names,
                 )
             elif seed_path.is_dir():
                 result = _from_folder(
@@ -879,6 +892,7 @@ def _from_seed(
                     tokenizer_name=tokenizer_name,
                     regex_timeout=regex_timeout,
                     concise=concise,
+                    lean_names=lean_names,
                 )
             else:
                 seed_pattern = str(seed_path)
@@ -895,6 +909,7 @@ def _from_seed(
                     tokenizer_name=tokenizer_name,
                     regex_timeout=regex_timeout,
                     concise=concise,
+                    lean_names=lean_names,
                 )
         else:
             raise ValueError(
@@ -925,6 +940,7 @@ def _from_glob(
     tokenizer_name: TokenizerName = TokenizerName.WC,
     regex_timeout: Optional[float] = None,
     concise: bool = False,
+    lean_names: bool = False,
 ) -> TreePlus:
     "PRIVATE: handle a glob seed"
     debug_print(f"engine._from_folder {pattern=} {maybe_globs=}")
@@ -949,6 +965,7 @@ def _from_glob(
                 syntax_highlighting=syntax_highlighting,
                 tokenizer_name=tokenizer_name,
                 concise=concise,
+                lean_names=lean_names,
             )
         elif glob_path.is_file():
             subtree_plus = _from_file(
@@ -956,6 +973,7 @@ def _from_glob(
                 syntax_highlighting=syntax_highlighting,
                 tokenizer_name=tokenizer_name,
                 concise=concise,
+                lean_names=lean_names,
             )
         else:
             debug_print(
@@ -975,6 +993,7 @@ def _from_folder(
     tokenizer_name: TokenizerName = TokenizerName.WC,
     regex_timeout: Optional[float] = None,
     concise: bool = False,
+    lean_names: bool = False,
 ) -> TreePlus:
     "PRIVATE: walk a folder and construct a tree"
     debug_print(f"engine._from_folder {folder_path=} {maybe_globs=}")
@@ -1003,6 +1022,7 @@ def _from_folder(
                 tokenizer_name=tokenizer_name,
                 regex_timeout=regex_timeout,
                 concise=concise,
+                lean_names=lean_names,
             )
         elif subtree_path.is_file():
             subtree_plus = _from_file(
@@ -1011,6 +1031,7 @@ def _from_folder(
                 tokenizer_name=tokenizer_name,
                 regex_timeout=regex_timeout,
                 concise=concise,
+                lean_names=lean_names,
             )
         else:
             debug_print(f"engine._from_folder skip non(folder|file) {subtree_n=}")
@@ -1027,6 +1048,7 @@ def _from_file(
     max_tokens: int = MAX_TOKENS,
     regex_timeout: Optional[float] = None,
     concise: bool = False,
+    lean_names: bool = False,
 ) -> TreePlus:
     "PRIVATE: parse a file_path into a TreePlus"
     debug_print(f"engine._from_file {file_path=}")
@@ -1049,6 +1071,8 @@ def _from_file(
     except Exception as e:
         debug_print(f"engine._from_file components Exception {e=}")
         components = []
+    if lean_names and file_path.suffix.lower() == ".lean":
+        components = [compact_lean(c) for c in components]
     if syntax_highlighting:
         debug_print(f"_from_file SYNTAX HIGHLIGHTING {file_path=}")
         try:
@@ -1382,6 +1406,7 @@ def ordered_list_from(ordered_list: Iterable[str]) -> List[str]:
 
 
 BACKUP_LEXERS = {
+    "lean": "lean4",
     "kt": "kotlin",
     "cbl": "cobol",
     "rst": "markdown",
@@ -1426,7 +1451,9 @@ def _syntax_highlight(
     highlighted = []
     for component in components:
         try:
-            syntax = Syntax(component, lexer)
+            syntax = Syntax(
+                component, lexer, word_wrap=file_path.suffix.lower() == ".lean"
+            )
             if syntax.lexer is None:
                 debug_print(f"_syntax_highlight failed with {lexer=}")
                 return components

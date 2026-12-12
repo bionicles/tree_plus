@@ -16,6 +16,8 @@ pub struct TreePlusConfig {
     pub globs: Vec<String>,
     /// Skip component extraction entirely.
     pub concise: bool,
+    /// Lean source outline options.
+    pub lean: crate::extract::lean::Options,
     /// Tokenizer (only `Wc` is supported in the Rust port).
     pub tokenizer: TokenizerName,
     /// Legacy syntax-highlighting flag; affects Rust enum markup escaping.
@@ -31,6 +33,7 @@ impl Default for TreePlusConfig {
             override_ignore: false,
             globs: Vec::new(),
             concise: false,
+            lean: Default::default(),
             tokenizer: TokenizerName::Wc,
             syntax: false,
             max_tokens: MAX_TOKENS,

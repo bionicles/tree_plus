@@ -1,6 +1,5 @@
 # tree_plus/tests/test_cli.py
 import subprocess
-import platform
 import pytest  # noqa: F401
 import os
 import sys # Added for sys.executable
@@ -224,8 +223,8 @@ def test_cli_on_tests():
     assert "enum" in stdout
     assert '): (.*)")' not in stdout
 
-    if platform.system() == "Windows":
-        assert 0, "Windows always fails because of extensive visual defects"
+    assert "📄 test.lean" in stdout
+    assert "∀ g ∈ G" in stdout
 
 
 def test_cli_on_folder_with_evil_logging():
