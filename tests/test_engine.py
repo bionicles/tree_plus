@@ -204,6 +204,8 @@ def test_engine_amortize_globs():
             Path("tests/more_languages/group_lisp/test_scheme.scm"),
             Path("tests/more_languages/group5/rust_todo_test.rs"),
             Path("tests/more_languages/group4/rust_test.rs"),
+            Path("tests/tier1"),
+            Path("tests/tier1/items.rs"),
         }
     )
     assert Path("tests") in amortized.matches
