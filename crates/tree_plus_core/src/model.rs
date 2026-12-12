@@ -32,8 +32,10 @@ pub struct TreePlus {
     pub outline: Option<crate::extract::outline::Outline>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagnostic: Option<String>,
     #[serde(skip)]
-    pub(crate) summary: Option<Box<(&'static str, DeclarationCounts)>>,
+    pub(crate) summary: Option<Box<(String, DeclarationCounts)>>,
 }
 
 impl TreePlus {
@@ -47,6 +49,7 @@ impl TreePlus {
             components: Vec::new(),
             outline: None,
             path: None,
+            diagnostic: None,
             summary: None,
         }
     }
@@ -133,7 +136,7 @@ mod tests {
     }
 }
 
-pub type DeclarationStats = std::collections::BTreeMap<&'static str, DeclarationCounts>;
+pub type DeclarationStats = std::collections::BTreeMap<String, DeclarationCounts>;
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
 pub struct DeclarationCounts {
@@ -151,11 +154,11 @@ impl TreePlus {
         while let Some(node) = stack.pop() {
             stack.extend(&node.subtrees);
             if let Some(outline) = &node.outline {
-                let counts = stats.entry(outline.language).or_default();
+                let counts = stats.entry(outline.language.clone()).or_default();
                 counts.record(outline);
             }
             if let Some((language, summary)) = node.summary.as_deref() {
-                let counts = stats.entry(language).or_default();
+                let counts = stats.entry(language.clone()).or_default();
                 counts.total += summary.total;
                 counts.public += summary.public;
                 counts.flagged += summary.flagged;

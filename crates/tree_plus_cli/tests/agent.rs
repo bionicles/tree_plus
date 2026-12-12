@@ -1,0 +1,330 @@
+//! End-to-end tests for agent workflows. All fixtures are local and isolated.
+use serde_json::Value;
+use std::{
+    fs,
+    path::PathBuf,
+    process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+
+struct Repo(PathBuf);
+impl Repo {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "tprs-agent-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&dir).unwrap();
+        Self(dir)
+    }
+    fn put(&self, name: &str, data: impl AsRef<[u8]>) {
+        let path = self.0.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, data).unwrap();
+    }
+    fn run(&self, args: &[&str]) -> (String, String) {
+        let out = Command::new(env!("CARGO_BIN_EXE_tprs"))
+            .args(args)
+            .current_dir(&self.0)
+            .output()
+            .unwrap();
+        let err = String::from_utf8(out.stderr).unwrap();
+        assert!(out.status.success(), "{args:?}: {err}");
+        let s = String::from_utf8(out.stdout).unwrap();
+        (
+            if args.contains(&"--json") {
+                s
+            } else {
+                s.replace('\\', "/")
+            },
+            err,
+        )
+    }
+    fn json(&self, args: &[&str]) -> Value {
+        let (s, _) = self.run(args);
+        serde_json::from_str(&s).unwrap()
+    }
+    fn git(&self, args: &[&str]) {
+        let status = Command::new("git")
+            .current_dir(&self.0)
+            .args([
+                "-c",
+                "user.name=Local",
+                "-c",
+                "user.email=local@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(status.status.success(), "{:?}", status.stderr);
+    }
+}
+impl Drop for Repo {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).unwrap();
+    }
+}
+
+const AUTH:&str="pub struct Session;\nimpl Session {\n    pub async fn refresh(&mut self) -> bool {\n        true\n    }\n    fn validate(&self) {}\n}\n#[test]\nfn refresh_test() {}\n";
+
+#[test]
+fn agent_map_and_symbol_context() {
+    let r = Repo::new();
+    r.put("src/auth.rs", AUTH);
+    r.put("src/other.rs", "// fn refresh() {}\nfn refresh_more() {}");
+    let expected =
+        "src/auth.rs\n  L2-7  impl Session\n    L3-5  pub async fn refresh(&mut self) -> bool\n";
+    assert_eq!(r.run(&["--find", "refresh"]).0, expected);
+    assert_eq!(r.run(&["--find", "Session::refresh"]).0, expected);
+    assert!(r
+        .run(&["--find", "Missing.refresh", "--deps", "src/auth.rs"])
+        .0
+        .is_empty());
+    assert_eq!(
+        r.run(&["--agent", "--find", "refresh", "--kind", "fn", "src"])
+            .0,
+        expected
+    );
+    assert!(r.run(&["--find", "validate", "--public"]).0.is_empty());
+    assert!(r
+        .run(&["--kind", "test"])
+        .0
+        .ends_with("  L9  fn refresh_test()\n"));
+    let result = r.json(&["--json", "--stats", "--find", "refresh", "src"]);
+    let items = &result["tree"]["subtrees"][0]["outline"]["declarations"];
+    assert_eq!(items[0]["context"], true);
+    assert_eq!(items[1]["parent"], 0);
+    assert_eq!(result["stats"]["rust"]["total"], 1);
+    assert!(r.run(&["--stats", "--find", "refresh"]).0.contains("fn=1"));
+    let normal = r.run(&["src"]).0;
+    assert_eq!(normal, r.run(&["-n", "src"]).0);
+    assert!(normal.contains(":L3-5 pub async fn refresh"));
+    assert!(!r.run(&["--no-line-numbers", "src"]).0.contains(":L"));
+    assert_eq!(normal, r.run(&["src"]).0);
+}
+
+#[test]
+fn budgets_are_whole_records_and_stable() {
+    let r = Repo::new();
+    r.put("utils.rs", "fn café() {}\nfn more() {}\n");
+    let (full, _) = r.run(&["--agent", "utils.rs"]);
+    assert_eq!(full, "utils.rs\n  L1  fn café()\n  L2  fn more()\n");
+    for limit in [0, 1, 4, 7, 10, 11, 4000] {
+        let (s, err) = r.run(&["--budget", &limit.to_string(), "utils.rs"]);
+        assert!(s.chars().count() <= 4 * limit && full.starts_with(&s));
+        assert!(s.is_empty() || s.ends_with("()\n"));
+        assert_eq!(err.contains("truncated"), s != full);
+    }
+    assert_eq!(
+        r.run(&["--agent", "--no-line-numbers", "--names", "utils.rs"])
+            .0,
+        "utils.rs\n  fn café\n  fn more\n"
+    );
+}
+
+#[test]
+fn diagnostic_survives_filters_and_cache() {
+    let r = Repo::new();
+    r.put("broken.rs", "fn good() {}\nfn bad( {\n");
+    r.put("invalid.py", [0xff, b'\n']);
+    let (s, e) = r.run(&["--find", "good", "--cache-dir", "cache", "."]);
+    assert!(s.contains("fn good()"));
+    assert!(
+        e.contains("broken.rs: parser recovered") && e.contains("at L2"),
+        "{e}"
+    );
+    assert!(e.contains("invalid.py: parse:") && e.contains("utf-8"));
+    let result = r.json(&["--json", "--cache-dir", "cache", "broken.rs"]);
+    assert_eq!(result["tree"]["outline"]["recovered"], true);
+    assert!(result["tree"]["diagnostic"].is_string());
+    assert!(!Command::new(env!("CARGO_BIN_EXE_tprs"))
+        .current_dir(&r.0)
+        .arg("absent.rs")
+        .output()
+        .unwrap()
+        .status
+        .success());
+}
+
+#[test]
+fn cache_reuses_unfiltered_outlines_and_detects_same_length_edits() {
+    let r = Repo::new();
+    r.put("a.rs", "fn cats() {}");
+    r.put("b.rs", "fn frog() {}");
+    let args = ["--cache-dir", "cache", "--debug", "--agent", "."];
+    let (first, log) = r.run(&args);
+    assert!(log.contains("misses=2"), "{log}");
+    assert_eq!(first, r.run(&args).0);
+    let (hit, log) = r.run(&["--cache-dir", "cache", "--debug", "--find", "frog", "."]);
+    assert!(log.contains("hits=2") && !hit.contains("cats"));
+    r.put("a.rs", "fn dogs() {}");
+    let (updated, log) = r.run(&args);
+    assert!(log.contains("hits=1 misses=1"));
+    assert!(updated.contains("dogs") && !updated.contains("cats"));
+    for f in fs::read_dir(r.0.join("cache")).unwrap().flatten() {
+        fs::write(f.path(), b"corrupt").unwrap();
+    }
+    assert_eq!(r.run(&args).0, updated);
+    assert!(r.run(&args).1.contains("hits=2"));
+}
+
+#[test]
+fn git_status_includes_staged_unstaged_renamed_and_new() {
+    let r = Repo::new();
+    r.git(&["init"]);
+    for f in ["gone.rs", "old.rs", "same.rs", "src/a.rs", "src/b.rs"] {
+        r.put(f, "fn original() {}");
+    }
+    r.put(".gitignore", "ignored.rs\n");
+    r.git(&["add", "."]);
+    r.git(&["commit", "-m", "base"]);
+    assert!(r.run(&["--changed", "--agent"]).0.is_empty());
+    r.git(&["mv", "old.rs", "moved.rs"]);
+    fs::remove_file(r.0.join("gone.rs")).unwrap();
+    r.put("src/a.rs", "fn staged() {}");
+    r.git(&["add", "src/a.rs"]);
+    r.put("src/b.rs", "fn dirty() {}");
+    r.put("src/new name.py", "def fresh(): pass");
+    r.put("ignored.rs", "fn skipped() {}");
+    let s = r.run(&["--changed", "--agent", "-c", "."]).0;
+    assert_eq!(s, "moved.rs\nsrc/a.rs\nsrc/b.rs\nsrc/new name.py\n");
+    assert_eq!(
+        r.run(&["--changed", "--agent", "-g", "*.rs", "src", "-c"])
+            .0,
+        "src/a.rs\nsrc/b.rs\n"
+    );
+    assert_eq!(
+        r.run(&["--changed", "--find", "dirty"]).0,
+        "src/b.rs\n  L1  fn dirty()\n"
+    );
+}
+
+#[test]
+fn import_edges_are_static_and_locally_resolved() {
+    let r = Repo::new();
+    for (file, src, target) in [
+        ("lib.rs", "mod auth;\nuse std::io;", "auth.rs"),
+        (
+            "ui.ts",
+            "import {f} from './widget';\n// import './fake';",
+            "widget.ts",
+        ),
+        (
+            "mod.py",
+            "from .helpers import run\n# import fake",
+            "helpers.py",
+        ),
+        ("main.c", "#include \"shared.h\"\n", "shared.h"),
+        ("run.sh", "source ./tools.sh\n", "tools.sh"),
+        ("index.js", "const data = require('./values');", "values.js"),
+        ("demo.lean", "import My.Module\n", "My/Module.lean"),
+    ] {
+        r.put(file, src);
+        r.put(target, "");
+        let s = r.run(&["--deps", file]).0;
+        assert!(
+            s.contains(&format!(" -> {target}")) && !s.contains("fake"),
+            "{s}"
+        );
+        let j = r.json(&["--json", "--deps", file]);
+        let edge = &j["tree"]["outline"]["imports"][0];
+        assert_eq!(edge["start_line"], 1);
+        assert_eq!(edge["target"].as_str().unwrap().replace('\\', "/"), target);
+    }
+}
+
+#[test]
+fn other_source_maps_have_ranges() {
+    let r = Repo::new();
+    for (file,src,expected) in [
+        ("api.hpp","namespace demo {\ntemplate<class T>\nclass Cache {\npublic:\n T get() const {return {}; }\n};\n}","L5  T get() const"),
+        ("api.sql","CREATE TABLE person (\n name text\n);","L1-3  CREATE TABLE person"),
+        ("api.proto","message Person {\n string name = 1;\n}","L1-3  message Person"),
+        ("api.graphql","type Person {\n name: String\n}","L1-3  type Person"),
+        ("tasks.md","# Notes\n## Details\n- [ ] todo","L2  ## Details"),
+        ("doc.rst","Notes\n=====\n","L1-2  Notes"),
+        ("Makefile","build:\n\techo yes","L1-2  build:"),
+        (".env","KEY=secret","L1  KEY"),
+        ("Cargo.toml","[dependencies]\nserde = \"1\"","L2  serde"),
+        ("package.json","{\n\"scripts\":{\"test\":\"run\"}\n}","L2  test"),
+        ("actions.yml","name: ci\njobs:\n  build:\n    name: compile","L3-4  build"),
+        ("data.csv","key,value\n1,2","L1  key"),
+        ("data.jsonl","{\"key\":123}\n","L1  key: int"),
+    ]{
+        r.put(file,src);
+        let s=r.run(&["--agent",file]).0;
+        assert!(s.contains(expected)&&!s.contains("secret"),"{file}: {s}");
+        assert!(r.run(&[file]).0.contains(":L"),"{file}");
+    }
+}
+
+#[test]
+fn test_kind_recognizes_language_conventions_and_omits_calls() {
+    let r = Repo::new();
+    for (file, src) in [
+        (
+            "demo.rs",
+            "#[tokio::test]\nasync fn checks() {}\nfn noise() {}",
+        ),
+        ("demo.py", "def test_checks(): pass\ndef noise(): pass"),
+        (
+            "demo_test.go",
+            "package demo\nfunc TestChecks(t *testing.T) {}\nfunc noise() {}",
+        ),
+        (
+            "demo.test.ts",
+            "describe('suite', () => { it('checks', () => noise()); });",
+        ),
+        (
+            "Demo.java",
+            "class Demo { @Test void checks() {} void noise() {} }",
+        ),
+        (
+            "Demo.kt",
+            "class Demo {\n @Test fun checks() {}\n fun noise() {}\n}",
+        ),
+        (
+            "Demo.swift",
+            "class Demo {\n func testChecks() {}\n func noise() {}\n}",
+        ),
+    ] {
+        r.put(file, src);
+        let s = r.run(&["--kind", "test", file]).0;
+        assert!(
+            s.to_lowercase().contains("checks") && !s.contains("noise"),
+            "{file}: {s}"
+        );
+    }
+}
+
+#[test]
+fn cpp_template_members_obey_access_and_range_boundaries() {
+    let r = Repo::new();
+    r.put("demo.hpp","namespace demo {\ntemplate<class T>\nclass Box {\n T hidden;\npublic:\n T get() const { return hidden; }\n};\n}\n");
+    let (s, err) = r.run(&["--public", "--agent", "demo.hpp"]);
+    assert!(err.is_empty(), "{err}");
+    assert_eq!(s,"demo.hpp\n  L1-8  namespace demo\n    L2-7  template<class T> class Box\n      L6  T get() const\n");
+}
+
+#[test]
+fn dependency_cache_resolves_again_after_a_target_moves() {
+    let r = Repo::new();
+    r.put("src/view.ts", "import { render } from './render';");
+    r.put("src/render.ts", "");
+    let args = ["--deps", "--cache-dir", "cache", "src/view.ts"];
+    assert!(r.run(&args).0.contains("-> src/render.ts\n"));
+    fs::rename(r.0.join("src/render.ts"), r.0.join("src/render.tsx")).unwrap();
+    assert!(r.run(&args).0.contains("-> src/render.tsx\n"));
+    r.put(
+        "package.json",
+        r#"{"dependencies":{"react":"^18"},"devDependencies":{"typescript":"^5"}}"#,
+    );
+    let j = r.json(&["--json", "--deps", "package.json"]);
+    let edges = &j["tree"]["outline"]["imports"];
+    assert_eq!(edges[0]["module"], "react");
+    assert_eq!(edges[1]["module"], "typescript");
+}

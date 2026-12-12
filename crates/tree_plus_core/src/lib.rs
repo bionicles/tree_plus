@@ -4,6 +4,7 @@
 //! filesystem mode). See docs/architecture.md for the design and
 //! docs/rust-port-differences.md for intentional differences.
 
+pub mod cache;
 pub mod config;
 pub mod count;
 pub mod extract;

@@ -41,7 +41,9 @@ the same records directly, using the proof boundary for the signature and
 the full command for the range. C uses a separate iterative visitor over a reduced translation unit.
 Function bodies and initializer interiors are blanked with byte offsets
 and line breaks preserved. Unbalanced braces fall back to the full source.
-Simple register headers use a restricted directive scanner. C++ still emits labels directly.
+Simple register headers use a restricted directive scanner. The CLI uses a separate
+iterative C++ walker that tracks access sections, templates and owners.
+The original label extractor remains available for library compatibility.
 
 The flat declaration list keeps deeply nested inputs safe to traverse and
 serialize. Visibility and trust filters remap parent indices before rendering.
@@ -70,7 +72,30 @@ No mainstream language gets a homegrown grammar. Tree-sitter covers the big
 languages; everything else in scope is line-oriented (regex) or structured
 data with a native parser (serde_json, toml, serde_yaml, rusqlite).
 
+## Source maps and agent queries
+
+The CLI enables `TreePlusConfig.source_map`. This adds C++ and manifest
+syntax trees and located line scans for other formats. The library defaults
+preserve historical label snapshots. The CLI and library share the
+declaration model. A reverse pass marks all ancestors of query hits. A
+forward pass remaps their indices before rendering and counting.
+
+The optional disk cache keys parsed outlines by BLAKE3 of source bytes,
+file name, build identity and extraction options. Visibility and query
+filters run after retrieval. Local dependency targets are resolved afresh.
+Reads validate parent indices and ranges. Writers publish complete entries
+by rename. Cache files contain signatures and must use a trusted directory.
+
+Git selection uses NUL-delimited status records and a set of existing files
+and ancestor directories to prune traversal. The agent renderer skips the
+human footer, counts path and newline costs against the output budget and
+writes diagnostics separately. A budget bounds output size. Traversal and
+parsing still complete before rendering.
+
 ## Data and config parsers
+
+The source map uses Tree-sitter for JSON objects, YAML and TOML. The
+compatibility extractors use the following libraries.
 
 - JSON / package.json / JSON-RPC / OpenRPC / JSON Schema: `serde_json`
   (with `preserve_order` so output order matches the file).

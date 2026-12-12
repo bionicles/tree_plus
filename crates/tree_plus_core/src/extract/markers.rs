@@ -10,6 +10,11 @@ static MARKER_RE: LazyLock<Regex> = LazyLock::new(|| {
 
 /// Extract `MARK: message` lines from content.
 pub fn extract_markers(content: &str) -> Vec<String> {
+    labels(content, false)
+}
+pub(super) fn labels(content: &str, number: bool) -> Vec<String> {
+    let mut offset = 0;
+    let mut line = 1;
     MARKER_RE
         .captures_iter(content)
         .filter_map(|caps| {
@@ -19,7 +24,15 @@ pub fn extract_markers(content: &str) -> Vec<String> {
                 // legacy: falsy msg ("" only, since trailing newline is excluded)
                 return None;
             }
-            Some(format!("{}: {}", mark, msg.trim()))
+            let prefix = if number {
+                let at = caps.get(0)?.start();
+                line += content[offset..at].bytes().filter(|&b| b == b'\n').count();
+                offset = at;
+                format!(":L{line} ")
+            } else {
+                String::new()
+            };
+            Some(format!("{prefix}{}: {}", mark, msg.trim()))
         })
         .collect()
 }

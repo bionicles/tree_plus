@@ -109,10 +109,10 @@ pub(super) fn declaration(n: Node, s: &str, owner: Option<&Declaration>) -> Opti
     if child(n, "unsafe").is_some()
         || child(n, "function_modifiers").is_some_and(|m| child(m, "unsafe").is_some())
     {
-        d.trust.push("unsafe");
+        d.trust.push("unsafe".into());
     }
     if kind == "extern" {
-        d.trust.push("extern");
+        d.trust.push("extern".into());
     }
     Some(d)
 }

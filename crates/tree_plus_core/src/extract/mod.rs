@@ -7,6 +7,7 @@
 
 pub mod data;
 pub mod lean;
+mod located;
 pub mod markdown;
 pub mod markers;
 pub mod outline;
@@ -15,8 +16,7 @@ pub mod treesitter;
 
 use std::path::Path;
 
-/// Errors during extraction. Legacy behavior maps any extractor error to an
-/// empty component list at the engine layer (including the marker pass).
+/// Extraction failures are retained on the file for CLI diagnostics.
 #[derive(Debug, thiserror::Error)]
 pub enum ExtractError {
     #[error("io: {0}")]
@@ -172,30 +172,109 @@ pub(crate) fn try_extract_components(
     if is_binary_bytes(&raw[..raw.len().min(BINARY_CHECK_SIZE)]) {
         return Ok(Vec::new());
     }
-    let full_content = String::from_utf8(raw).unwrap_or_default();
+    let full_content =
+        String::from_utf8(raw).map_err(|e| ExtractError::Parse(e.utf8_error().to_string()))?;
     let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    let mut outline = if ext == ".lean" {
-        Some(lean::declarations(&full_content))
-    } else if matches!(ext.as_str(), ".c" | ".h")
-        && !treesitter::c_cpp::looks_like_cpp(&full_content)
-    {
-        Some(treesitter::c::extract(&full_content, config.no_macros)?)
-    } else if let Some(language) = declarations::detect(&ext, filename, &full_content) {
-        Some(declarations::extract(language, &full_content)?)
-    } else {
-        None
-    };
+    let cache = config
+        .cache
+        .as_ref()
+        .filter(|_| config.source_map)
+        .map(|cache| {
+            (
+                cache,
+                cache.key(path, &full_content, config.no_macros, config.dependencies),
+            )
+        });
+    let mut outline = cache.as_ref().and_then(|(c, k)| c.read(k));
+    if outline.is_none() {
+        outline = if ext == ".lean" {
+            let mut o = lean::declarations(&full_content);
+            if config.dependencies {
+                for d in &o.declarations {
+                    if d.kind == "import" {
+                        for module in d.name.split_whitespace() {
+                            o.imports.push(outline::Import {
+                                module: module.into(),
+                                start_line: d.start_line,
+                                end_line: d.end_line,
+                                target: None,
+                            });
+                        }
+                    }
+                }
+            }
+            Some(o)
+        } else if matches!(ext.as_str(), ".c" | ".h")
+            && !treesitter::c_cpp::looks_like_cpp(&full_content)
+        {
+            Some(treesitter::c::extract(&full_content, config.no_macros)?)
+        } else if config.source_map
+            && (C_EXTENSIONS.contains(&ext.as_str())
+                || matches!(ext.as_str(), ".cxx" | ".hh" | ".hxx" | ".ipp" | ".ixx"))
+        {
+            Some(treesitter::cpp::extract(&full_content, config.no_macros)?)
+        } else if let Some(language) = declarations::detect(&ext, filename, &full_content) {
+            Some(declarations::extract_map(
+                language,
+                &full_content,
+                config.dependencies,
+                config.source_map,
+            )?)
+        } else if config.source_map
+            && (matches!(ext.as_str(), ".toml" | ".yml" | ".yaml")
+                || (ext == ".json" && full_content.trim_start().starts_with('{')))
+        {
+            Some(treesitter::manifest::extract(&ext, &full_content)?)
+        } else if config.source_map && matches!(ext.as_str(), ".csv" | ".jsonl") {
+            let labels = if ext == ".csv" {
+                data::extract_csv(full_content.lines().next().unwrap_or_default())?
+            } else {
+                data::extract_jsonl(&full_content)?
+            };
+            let declarations = labels
+                .into_iter()
+                .map(|label| outline::Declaration {
+                    name: label.split(':').next().unwrap_or("").to_owned(),
+                    signature: label,
+                    kind: "column".into(),
+                    start_line: 1,
+                    end_line: 1,
+                    public: true,
+                    ..Default::default()
+                })
+                .collect();
+            Some(outline::Outline {
+                language: ext[1..].into(),
+                declarations,
+                ..Default::default()
+            })
+        } else if config.source_map {
+            located::extract(&ext, filename, &full_content)
+        } else {
+            None
+        };
+        if let Some(data) = outline.as_mut() {
+            if !config.dependencies {
+                data.imports.clear();
+            }
+            if let Some((cache, key)) = cache {
+                cache.store(&key, data);
+            }
+        }
+    }
     if let Some(ref mut data) = outline {
         data.filter(opts);
+        config.query.apply(data);
         let mut labels = Vec::new();
         if config.output != Output::Stats
+            && !config.query.active()
             && !opts.trust
             && !opts.public
             && !config.outline.names
             && !opts.signatures
         {
-            labels = markers::extract_markers(&full_content);
-            if data.language == "typescript" && !opts.line_numbers {
+            labels = markers::labels(&full_content, opts.line_numbers);
+            if data.language == "typescript" && !config.source_map {
                 if filename.ends_with(".spec.ts") {
                     labels.extend(simple::angular_spec(&full_content));
                 }
@@ -211,12 +290,10 @@ pub(crate) fn try_extract_components(
         if matches!(config.output, Output::Both | Output::Text) {
             labels.extend(data.labels(opts, config.lean.annotate || ext != ".lean"));
         }
-        if config.output != Output::Text {
-            *result = outline;
-        }
+        *result = outline;
         return Ok(labels);
     }
-    if config.output == Output::Stats || opts.trust || opts.public {
+    if config.output == Output::Stats || opts.trust || opts.public || config.query.active() {
         return Ok(Vec::new());
     }
 
@@ -269,7 +346,7 @@ pub(crate) fn try_extract_components(
     if ext == ".txt" || ext == ".md" {
         Ok(components)
     } else {
-        let mut total = markers::extract_markers(&content);
+        let mut total = markers::labels(&content, opts.line_numbers);
         total.extend(components);
         Ok(total)
     }
