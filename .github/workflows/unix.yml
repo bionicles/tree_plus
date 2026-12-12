@@ -1,15 +1,6 @@
 name: Linux & MacOS
 
 on:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'Justfile'
-      - 'docs/**'
-      - '.github/workflows/rust.yml'
   pull_request:
     branches: [ main ]
     paths-ignore:
@@ -19,6 +10,13 @@ on:
       - 'Justfile'
       - 'docs/**'
       - '.github/workflows/rust.yml'
+      - 'README.md'
+      - 'tests/golden/tier1.*'
+      - '.github/workflows/microsoft.yml'
+
+concurrency:
+  group: python-unix-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   # CI

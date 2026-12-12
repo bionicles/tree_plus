@@ -1,48 +1,98 @@
 name: Rust
 
 on:
-  push:
-    branches: [ main, rust-port ]
-    paths:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'tests/golden/**'
-      - 'tests/lean/**'
-      - 'tests/tier1/**'
-      - 'tests/more_languages/**'
-      - 'tests/path_to_test/**'
-      - '.github/workflows/rust.yml'
+  # Every PR must report the required check, including documentation changes.
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  # Seed default-branch dependency caches only when their inputs change.
+  push:
+    branches: [main]
     paths:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'tests/golden/**'
-      - 'tests/lean/**'
-      - 'tests/tier1/**'
-      - 'tests/more_languages/**'
-      - 'tests/path_to_test/**'
+      - '**/Cargo.toml'
+      - Cargo.lock
+      - '.cargo/**'
+      - 'rust-toolchain*'
       - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  RUSTUP_TOOLCHAIN: stable
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        run: |
+          rust=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Compare the proposed merge with its base, including deleted paths.
+            if git diff --quiet --no-renames HEAD^1 HEAD -- crates Cargo.toml Cargo.lock \
+              .cargo 'rust-toolchain*' 'rustfmt.toml' '.rustfmt.toml' 'clippy.toml' '.clippy.toml' \
+              .gitattributes .gitignore tests .github/workflows/rust.yml; then
+              rust=false
+            else
+              status=$?
+              if [[ $status != 1 ]]; then exit "$status"; fi
+            fi
+          fi
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+
   test:
-    runs-on: ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     strategy:
-      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      # golden parity tests compare bytes; CRLF translation would break them
-      - name: Disable git autocrlf
+      - name: Disable git autocrlf for byte comparisons
+        if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+        with:
+          persist-credentials: false
       - name: Format
+        if: runner.os == 'Linux'
         run: cargo fmt --all -- --check
+      - uses: Swatinem/rust-cache@v2
       - name: Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        if: runner.os == 'Linux'
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test
-        run: cargo test --workspace --all-features
+        run: cargo test --locked --workspace --all-features
+
+  required:
+    name: Rust required
+    if: always()
+    needs: [changes, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify results
+        env:
+          SCOPE: ${{ needs.changes.result }}
+          RUST: ${{ needs.changes.outputs.rust }}
+          TEST: ${{ needs.test.result }}
+        run: |
+          case "$SCOPE:$RUST:$TEST" in
+            success:true:success|success:false:skipped) exit 0 ;;
+            *) echo "Unexpected Rust CI results: $SCOPE:$RUST:$TEST"; exit 1 ;;
+          esac

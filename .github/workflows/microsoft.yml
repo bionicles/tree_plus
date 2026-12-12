@@ -1,15 +1,6 @@
 name: Microsoft
 
 on:
-  push:
-    branches: [ main ]
-    paths-ignore:
-      - 'crates/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'Justfile'
-      - 'docs/**'
-      - '.github/workflows/rust.yml'
   pull_request:
     branches: [ main ]
     paths-ignore:
@@ -19,6 +10,13 @@ on:
       - 'Justfile'
       - 'docs/**'
       - '.github/workflows/rust.yml'
+      - 'README.md'
+      - 'tests/golden/tier1.*'
+      - '.github/workflows/unix.yml'
+
+concurrency:
+  group: python-microsoft-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -36,6 +34,7 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
+        cache: 'pip'
     - name: Install tree_plus
       run: |
         python -m pip install --upgrade pip
