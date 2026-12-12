@@ -141,3 +141,37 @@ Run: `cargo bench -p tree_plus_core` (whole-repo benches accept
   files over 1M tokens skip extraction (legacy behavior).
 - Peak memory (full run on this repo): 43 MB RSS (`/usr/bin/time -v`),
   dominated by per-file contents held during parallel extraction.
+
+## Measuring GitHub Actions
+
+Use [the Rust workflow](../.github/workflows/rust.yml) to tune CI. Keep the
+`Rust required` name stable because branch protection looks for that check.
+The workflow runs on every PR to main. The scope job compares the proposed
+merge to its first parent. Add new compiler inputs and fixture directories
+to that comparison. Changes to dependencies and build configuration should
+also refresh the shared cache via the main push paths.
+
+Rust changes run tests on Linux, macOS and Windows in parallel. Linux runs
+formatting and Clippy. The CI environment disables incremental compilation
+and debug info without changing developer profiles. Dependency caches are
+separate per OS. To refresh them after a toolchain change, manually run the
+Rust workflow on main. Python jobs run on relevant PRs and remain advisory.
+
+Compare a cold run with a warm one before changing the matrix. Inspect
+checkout, cache restore and save times alongside compilation and tests.
+The sum of job durations measures runner use. The interval from PR update
+to the required check finishing includes queueing and determines merge delay.
+
+```sh
+gh run list --workflow rust.yml --limit 10
+gh run view "$RUN_ID" --json jobs --jq '.jobs[] | .name, (.steps[] | [.name, .startedAt, .completedAt] | @tsv)'
+gh api "repos/{owner}/{repo}/actions/runs/$RUN_ID/jobs?per_page=100" \
+  --jq '[.jobs[] | select(.conclusion == "success") | (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)] | add'
+```
+
+On PR #37, the three Rust jobs used 125 runner-seconds on the final PR
+revision and another 153 on the main push. The full legacy Python matrix
+used 1,412 and 1,584 respectively. These are observed durations, excluding
+queueing. An ordinary Rust source change now avoids both Python matrices
+and the duplicate main run. A change to shared fixtures can trigger both
+languages on the PR.
