@@ -23,6 +23,8 @@ on:
 jobs:
   build:
     runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
     strategy:
       matrix:
         os: [windows-latest]
@@ -44,8 +46,6 @@ jobs:
       run: |
         echo "DEBUG_TREE_PLUS=1" > .env.test
         echo "DEBUG_TREE_PLUS=1" > tests/dot_dot/nested_dir/.env.test
-    - name: Set PYTHONUTF8 for Windows
-      run: echo "PYTHONUTF8=1" >> $GITHUB_ENV
     - name: Run generic tests
       run: |
         pytest tests/ -k "not test_tree_plus_dotdot" -vv

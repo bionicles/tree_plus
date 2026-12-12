@@ -90,3 +90,60 @@ fn renders_this_repository() {
     assert!(stdout.contains("📁 tree_plus ("));
     assert!(stdout.contains("README.md"));
 }
+
+#[test]
+fn lean_project() {
+    let out = tree_plus(&["-g", "*.lean", "tests/lean"]);
+    assert!(out.status.success());
+    let full = String::from_utf8(out.stdout).unwrap();
+    assert!(full.contains(":L21-22 @[simp] theorem Tree.left_cons"));
+    assert!(full.contains("([v] : List Nat).length = 1"));
+    assert!(full.contains("xorVec x (xorVec y z)"));
+    assert!(!full.contains("funext"));
+
+    let out = Command::new(env!("CARGO_BIN_EXE_tprs"))
+        .args(["--lean-names", "-g", "*.lean", "tests/lean"])
+        .current_dir(repo_root())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let compact = String::from_utf8(out.stdout).unwrap();
+    assert!(compact.contains("theorem xorVec_assoc"));
+    assert!(!compact.contains("theorem xorVec_assoc {"));
+    assert!(compact.contains("def «quoted := name»"));
+    assert!(compact.contains("example (x : α) : x = x"));
+    assert!(compact.contains("instance : Pointed Nat"));
+    assert!(compact.contains("TODO: check bounds"));
+}
+
+#[test]
+fn lean_public_ranges_and_trust() {
+    let args = [
+        "--public",
+        "--line-numbers",
+        "--lean-names",
+        "tests/lean/Outline.lean",
+    ];
+    let out = tree_plus(&args);
+    assert!(out.status.success());
+    let labels = String::from_utf8(out.stdout).unwrap();
+    assert!(labels.contains(":L12-14 inductive Choice (2 ctors)"));
+    assert!(labels.contains(":L36-37 class Pointed (1 field)"));
+    assert!(labels.contains(":L54-60 theorem step_spec"));
+    assert!(labels.contains(":L43 [axiom] axiom identical"));
+    assert!(!labels.contains("agrees"));
+    assert!(!labels.contains("message"));
+
+    let out = tree_plus(&["--no-line-numbers", "tests/lean/Outline.lean"]);
+    assert!(out.status.success());
+    let plain = String::from_utf8(out.stdout).unwrap();
+    assert!(!plain.contains(":L"));
+    assert!(plain.contains("theorem step_spec"));
+
+    let out = tree_plus(&["-n", "--trust", "tests/lean"]);
+    assert!(out.status.success());
+    let trust = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(trust.matches(":L").count(), 1);
+    assert!(trust.contains(":L43 [axiom] axiom identical (x : α) : x = x"));
+    assert!(!trust.contains("TODO"));
+}

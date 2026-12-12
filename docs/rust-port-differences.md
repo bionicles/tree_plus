@@ -29,6 +29,11 @@ enforces it against outputs captured from the legacy implementation.
    (e.g. `): ticket is`), the port reproduces the truncation for parity; this
    is noted as a known legacy wart to revisit in version 2.
 
+**Lean CLI annotations.** Raw library signatures still match the Python
+fixtures. The Rust CLI enables type previews and trust badges, and offers
+`--public`, `--trust` and `-n/--line-numbers` for Lean. See the
+[Lean usage guide](../README.md#exploring-lean-4-projects).
+
 ## Binary name / migration
 
 The Rust CLI builds two identical binaries: `tree_plus` (legacy-compatible
@@ -46,8 +51,8 @@ cargo install --path crates/tree_plus_cli                   # both binaries
    characters / 4) is implemented. `-t` / `-T gpt4o` produce an explicit
    error instead of importing tiktoken. (`-T wc` is accepted.)
 
-6. **Web modes are deferred.** URL seeds, `--yc`/`--hn`, `-n`, `-m`, and
-   `-l` are not implemented; the CLI does not accept the HN flags. Local
+6. **Web modes are deferred.** URL seeds, `--yc`/`--hn`, `-m`, and
+   `-l` are not implemented; Rust uses `-n` for Lean line numbers. Local
    filesystem mode is complete.
 
 7. **Syntax highlighting is deferred.** Output is plain text (identical to

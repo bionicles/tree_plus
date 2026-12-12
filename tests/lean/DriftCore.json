@@ -1,0 +1,23 @@
+[
+  "import Init",
+  "namespace Drift",
+  "### 1. Bit-Vectors over F_2^n and Bridge to `Toggle.W n`",
+  "abbrev Vec (n : Nat)",
+  "def zeroVec (n : Nat) : Vec n",
+  "def xorVec {n : Nat} (x y : Vec n) : Vec n",
+  "def unitVec {n : Nat} (k : Fin n) : Vec n",
+  "theorem xorVec_comm {n : Nat} (x y : Vec n) : xorVec x y = xorVec y x",
+  "theorem xorVec_assoc {n : Nat} (x y z : Vec n) :\n    xorVec (xorVec x y) z = xorVec x (xorVec y z)",
+  "theorem xorVec_zero_right {n : Nat} (x : Vec n) : xorVec x (zeroVec n) = x",
+  "def getBit : List Bool → Nat → Bool",
+  "### 2. Discrete Directional Derivative & Cocycle Identity",
+  "def deriv {n : Nat} (f : Vec n → Bool) (d : Vec n) (x : Vec n) : Bool",
+  "theorem deriv_xor {n : Nat} (f : Vec n → Bool) (u v x : Vec n) :\n    deriv f (xorVec u v) x = xor (deriv f u x) (deriv f v (xorVec x u))",
+  "theorem f_xor_of_deriv_false {n : Nat} {f : Vec n → Bool} {d x : Vec n}\n    (h : deriv f d x = false) : f (xorVec x d) = f x",
+  "### 3. Linear Span & Triangular Drift Systems",
+  "inductive InSpan {n : Nat} : List (Vec n) → Vec n → Prop",
+  "theorem inSpan_zero {n : Nat} : ∀ (ds : List (Vec n)), InSpan ds (zeroVec n)",
+  "theorem f_xor_of_inSpan_kernel {n : Nat} {f : Vec n → Bool} {ds : List (Vec n)} {h : Vec n}\n    (hKer : ∀ d ∈ ds, ∀ x, deriv f d x = false)\n    (hh : InSpan ds h) :\n    ∀ x, f (xorVec x h) = f x",
+  "structure DriftStep (n : Nat)",
+  "end Drift"
+]

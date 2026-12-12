@@ -31,6 +31,7 @@ fn in_v1_scope(path: &str) -> bool {
         ".sql",
         ".graphql",
         ".proto",
+        ".lean",
         ".rs",
         ".go",
         ".js",
@@ -244,4 +245,15 @@ fn tree_group_lisp_matches() {
         "more_languages_group_lisp",
         &["tests/more_languages/group_lisp"],
     );
+}
+
+#[test]
+fn lean_436_outlines() {
+    for name in ["DriftCore", "Outline"] {
+        let path = repo_root().join(format!("tests/lean/{name}.lean"));
+        let expected: Vec<String> =
+            serde_json::from_str(&std::fs::read_to_string(path.with_extension("json")).unwrap())
+                .unwrap();
+        assert_eq!(extract_components(&path, false), expected);
+    }
 }

@@ -1,7 +1,9 @@
 # Language Roadmap (Rust Port)
 
+See the [release plan and ranked language backlog](release-and-language-plan.md) for sequencing and validation.
+
 Version-1 implements: Rust, Python, JavaScript, TypeScript, C, C++, Go,
-Markdown (+ RST), SQL, GraphQL, Protobuf,
+Markdown (+ RST), Lean 4, SQL, GraphQL, Protobuf,
 JSON (package.json / schema / RPC / OpenRPC), JSONL, YAML,
 TOML (Cargo/pyproject), CSV, Makefile/Justfile, .env, requirements.txt,
 SQLite, and TODO/BUG/NOTE markers everywhere except `.md`/`.txt` (legacy
@@ -43,7 +45,6 @@ availability → suggested path → missing tests.
 | APL | .apl | parse_apl | no | regex port | port golden `apl_test.apl` |
 | Cap'n Proto | .capnp | parse_capnp | no | regex port | port golden `capnp_test.capnp` |
 | LaTeX | .tex | parse_tex | yes (community) | regex port (sections) | port golden `tex_test.tex` |
-| Lean | .lean | parse_lean | community | regex port | port golden `lean_test.lean` |
 | Isabelle | .thy | parse_isabelle | no | regex port + symbol table | port golden `isabelle_test.thy` |
 | Terraform | .tf | parse_tf | yes (hcl) | regex port | port golden `terraform_test.tf` |
 | TCL | .tcl | parse_tcl | community | regex port (proc lines) | port golden `tcl_test.tcl` |

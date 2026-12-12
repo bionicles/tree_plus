@@ -9,6 +9,7 @@ from func_timeout import FunctionTimedOut
 import regex
 
 from tree_plus_src.debug import debug_print
+from tree_plus_src.lean import outline as lean_outline
 
 DEFAULT_REGEX_TIMEOUT = 0.7  # seconds
 
@@ -1587,37 +1588,8 @@ def parse_pyproject_toml(content: str) -> List[str]:
 def parse_lean(
     lean_content: str, *, timeout: float = DEFAULT_REGEX_TIMEOUT
 ) -> List[str]:
-    debug_print("parse_lean")
-    components = []
-
-    # Regex for title, sections, lemmas, theorems, and axioms
-    title_re = regex.compile(r"\/-!\n(# [^\n]+)", cache_pattern=True)
-
-    # Extract title
-    title = title_re.search(lean_content, timeout=timeout)
-    if title:
-        title = title.group(1)
-        debug_print("parse_lean: title", title)
-        components.append(title)
-
-    combined_pattern = regex.compile(
-        # organization
-        r"(section|end) ([^\n]+)|"
-        # content
-        # r"(lemma|theorem|axiom) ([^\n]+?):\n",
-        r"(lemma|theorem|axiom) ([^\n]+(?:\n\s+[^\n]+)*?)\s*:\n",
-        regex.DOTALL,
-        cache_pattern=True,
-    )
-    # Extract sections, lemmas, theorems, and axioms
-    for i, match in enumerate(combined_pattern.finditer(lean_content, timeout=timeout)):
-        component = match.group()
-        debug_print(f"parse_lean component {i}:")
-        debug_print(component)
-        component = match.group(0).rstrip(" :\n")
-        components.append(component)
-
-    return components
+    # Keep the legacy timeout keyword for callers. No whole-file header regex.
+    return lean_outline(lean_content)
 
 
 def parse_cs(content: str, *, timeout: float = DEFAULT_REGEX_TIMEOUT) -> List[str]:

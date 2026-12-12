@@ -112,6 +112,11 @@ DEFAULT_QUERY = "best tree data structures"
     help="DISABLE Syntax Highlighting.",
 )
 @click.option(
+    "--lean-names",
+    is_flag=True,
+    help="Shorten named Lean declarations to their kind and name.",
+)
+@click.option(
     "--concise",
     "-c",
     "-C",
@@ -178,6 +183,7 @@ def main(
     version: bool,
     syntax: bool,
     concise: bool,
+    lean_names: bool,
     # web_action: Optional[Tuple[str, ...]],
     # query: Optional[Tuple[str, ...]],
     yc: bool,
@@ -302,6 +308,7 @@ def main(
         syntax_highlighting=syntax,
         override_ignore=override,
         concise=concise,
+        lean_names=lean_names,
         tokenizer_name=_tokenizer_name,
         regex_timeout=timeout,
     )

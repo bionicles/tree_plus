@@ -110,11 +110,11 @@ fn split_suffixes(name: &str) -> Vec<String> {
     let mut base = name.to_string();
     for _ in 0..2 {
         // a hidden-file leading dot is not a suffix boundary
-        let search_region = &base[1.min(base.len())..];
+        let search_region = base.strip_prefix('.').unwrap_or(&base);
         let Some(dot_rel) = search_region.rfind('.') else {
             break;
         };
-        let dot = dot_rel + 1;
+        let dot = dot_rel + (base.len() - search_region.len());
         let suffix = &base[dot..];
         // suffix includes the dot; must be <= 5 chars and not purely numeric
         if suffix.len() > 5 || suffix.len() < 2 {
@@ -192,6 +192,7 @@ mod tests {
 
     #[test]
     fn suffix_split_rules() {
+        assert_eq!(split_suffixes("α.lean"), vec!["α", ".lean"]);
         // ".py" suffix split means "file.py" < "file2.py" (prefix tuple wins)
         assert_eq!(
             sorted_strs(vec!["file2.py", "file.py"]),
