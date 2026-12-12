@@ -32,9 +32,9 @@ fn renders_a_directory_with_stats_footer() {
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("📁 path_to_test (1 folder, 6 files)"));
-    assert!(stdout.contains("└── def hello_world()"));
+    assert!(stdout.contains("└── :L2-3 def hello_world()"));
     assert!(stdout.contains("folder(s), 6 file(s),"));
-    assert!(stdout.contains("second(s)."));
+    assert!(!stdout.contains("second(s)."));
 }
 
 #[test]

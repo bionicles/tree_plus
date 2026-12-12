@@ -2,10 +2,13 @@
 
 pub mod c;
 pub mod c_cpp;
+pub mod cpp;
 pub mod declarations;
 pub mod go;
+mod imports;
 mod java;
 mod kotlin;
+pub mod manifest;
 pub mod python;
 pub mod rust;
 pub mod shell;
@@ -66,4 +69,19 @@ pub fn walk_tree<'t, F: FnMut(Node<'t>)>(tree: &'t Tree, mut visit: F) {
 #[allow(dead_code)]
 pub fn unimplemented_language() -> ExtractResult {
     Ok(Vec::new())
+}
+
+/// First erroneous or missing token, including unnamed punctuation.
+pub(super) fn error_line(mut n: Node) -> Option<usize> {
+    if !n.has_error() {
+        return None;
+    }
+    while !n.is_missing() && !n.is_error() {
+        let mut cursor = n.walk();
+        let Some(next) = n.children(&mut cursor).find(|c| c.has_error()) else {
+            break;
+        };
+        n = next;
+    }
+    Some(n.start_position().row + 1)
 }

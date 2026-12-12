@@ -109,7 +109,16 @@ pub(super) fn before_value(n: Node, s: &str) -> String {
 }
 
 pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
+    extract_map(lang, source, false, false)
+}
+pub(crate) fn extract_map(
+    lang: Language,
+    source: &str,
+    deps: bool,
+    map: bool,
+) -> Result<Outline, ExtractError> {
     use Language::*;
+    let mut imports = Vec::new();
     let (language, grammar) = match lang {
         Go => ("go", tree_sitter_go::LANGUAGE),
         Java => ("java", tree_sitter_java::LANGUAGE),
@@ -124,6 +133,7 @@ pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
     };
     let mut tree = parse(source, &grammar.into())?;
     let recovered = tree.root_node().has_error();
+    let error_line = super::error_line(tree.root_node());
     if lang == Kotlin && recovered {
         if let Some(retry) = super::kotlin::recover_tail(tree.root_node(), source)? {
             tree = retry;
@@ -142,10 +152,13 @@ pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
     while let Some((n, parent)) = stack.pop() {
         if lang == Rust && n.kind() == "unsafe_block" {
             if let Some(i) = parent {
-                if !declarations[i].trust.contains(&"unsafe") {
-                    declarations[i].trust.push("unsafe");
+                if !declarations[i].trust.iter().any(|t| t == "unsafe") {
+                    declarations[i].trust.push("unsafe".into());
                 }
             }
+        }
+        if deps {
+            super::imports::record(lang, n, source, &mut imports)
         }
         let enclosing = parent.map(|i| &declarations[i]);
         let item = match lang {
@@ -153,6 +166,38 @@ pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
             Java => super::java::declaration(n, source, enclosing, &mut siblings),
             Kotlin => super::kotlin::declaration(n, source, enclosing),
             Swift => super::swift::declaration(n, source, enclosing, &mut siblings),
+            JavaScript | TypeScript | Tsx
+                if map
+                    && n.kind() == "call_expression"
+                    && matches!(
+                        field(n, "function", source),
+                        Some(
+                            "it" | "describe"
+                                | "test"
+                                | "it.only"
+                                | "test.only"
+                                | "test.skip"
+                                | "it.skip"
+                        )
+                    ) =>
+            {
+                n.child_by_field_name("arguments")
+                    .and_then(|a| a.named_child(0))
+                    .filter(|x| x.kind() == "string")
+                    .map(|arg| {
+                        let fun = field(n, "function", source).unwrap();
+                        let name = text(arg, source);
+                        let mut d = make(
+                            n,
+                            if fun == "describe" { "suite" } else { "test" },
+                            name.trim_matches(['\'', '"']),
+                            format!("{fun}({name})"),
+                            false,
+                        );
+                        d.test = fun != "describe";
+                        d
+                    })
+            }
             Rust => super::rust::declaration(n, source, enclosing),
             Python => super::python::declaration(n, source, enclosing, &exports),
             Shell => super::shell::declaration(n, source, enclosing),
@@ -163,6 +208,39 @@ pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
             declarations.push(d);
         }
         let owner = if let Some(mut d) = item {
+            d.test |= match (lang, d.kind.as_str()) {
+                (Rust, "fn") => {
+                    std::iter::successors(n.prev_named_sibling(), |v| v.prev_named_sibling())
+                        .take_while(|a| {
+                            matches!(
+                                a.kind(),
+                                "attribute_item" | "line_comment" | "block_comment"
+                            )
+                        })
+                        .any(|a| {
+                            a.kind() == "attribute_item"
+                                && text(a, source)
+                                    .trim_start_matches("#[")
+                                    .split(['(', ']'])
+                                    .next()
+                                    .is_some_and(|k| k.trim().rsplit("::").next() == Some("test"))
+                        })
+                }
+                (Python, "def") => d.name.starts_with("test"),
+                (Go, "func") => ["Test", "Benchmark", "Example", "Fuzz"]
+                    .iter()
+                    .any(|prefix| {
+                        d.name
+                            .strip_prefix(prefix)
+                            .is_some_and(|tail| !tail.starts_with(char::is_lowercase))
+                    }),
+                (Java, "method") | (Kotlin, "fun") => d
+                    .signature
+                    .split_whitespace()
+                    .any(|w| w.starts_with("@Test") || w.starts_with("@ParameterizedTest")),
+                (Swift, "func") => d.name.starts_with("test") || d.signature.contains("@Test"),
+                _ => false,
+            };
             d.parent = parent;
             let i = declarations.len();
             declarations.push(d);
@@ -240,9 +318,11 @@ pub fn extract(lang: Language, source: &str) -> Result<Outline, ExtractError> {
         super::swift::retain_extensions(&mut declarations);
     }
     Ok(Outline {
-        language,
+        language: language.into(),
+        imports,
         declarations,
         recovered,
+        error_line,
     })
 }
 

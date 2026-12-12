@@ -12,6 +12,7 @@ sqlite = ["dep:rusqlite"]
 
 [dependencies]
 regex.workspace = true
+blake3 = "1.8"
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
@@ -32,6 +33,9 @@ tree-sitter-java.workspace = true
 tree-sitter-kotlin-ng.workspace = true
 tree-sitter-swift.workspace = true
 tree-sitter-bash.workspace = true
+tree-sitter-json = "0.24"
+tree-sitter-yaml = "0.7"
+tree-sitter-toml-ng = "0.7"
 
 [dev-dependencies]
 criterion.workspace = true

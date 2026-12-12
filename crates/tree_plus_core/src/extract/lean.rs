@@ -336,15 +336,17 @@ pub fn declarations(source: &str) -> Outline {
             start_line: start,
             end_line: end,
             public: !private,
-            trust,
+            trust: trust.into_iter().map(String::from).collect(),
             preview,
             ..Default::default()
         });
     }
     Outline {
-        language: "lean",
+        language: "lean".into(),
+        imports: Vec::new(),
         declarations: result,
         recovered: false,
+        error_line: None,
     }
 }
 

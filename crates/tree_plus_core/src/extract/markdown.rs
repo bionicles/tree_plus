@@ -14,12 +14,15 @@ static LINK_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\(.*?\)").unwrap
 
 /// Extract headers and tasks from Markdown (legacy `parse_md`).
 pub fn extract_md(content: &str) -> Vec<String> {
-    let mut headers_and_tasks: Vec<String> = Vec::new();
-    // (task_text, include_flag) of checked ancestors
-    let mut checked_ancestors: Vec<(String, bool)> = Vec::new();
+    located_md(content).into_iter().map(|(_, s)| s).collect()
+}
+pub(super) fn located_md(content: &str) -> Vec<(usize, String)> {
+    let mut headers_and_tasks = Vec::new();
+    // (task_text, source_line) of checked ancestors
+    let mut checked_ancestors: Vec<(String, usize)> = Vec::new();
     let mut code_block_stack: Vec<String> = Vec::new();
 
-    for line in content.split('\n') {
+    for (i, line) in content.split('\n').enumerate() {
         let line = line.strip_suffix('\r').unwrap_or(line);
         let stripped_line = line.trim();
         if let Some(after_fence) = stripped_line.strip_prefix("```") {
@@ -51,7 +54,7 @@ pub fn extract_md(content: &str) -> Vec<String> {
             if clean.trim_start_matches('#').trim().is_empty() {
                 continue;
             }
-            headers_and_tasks.push(clean.to_string());
+            headers_and_tasks.push((i + 1, clean.to_string()));
         } else if TASK_RE.is_match(line.trim_start())
             && TASK_RE
                 .captures(line.trim_start())
@@ -71,13 +74,10 @@ pub fn extract_md(content: &str) -> Vec<String> {
                 );
                 checked_ancestors.retain(|a| a.0.len() < task.len());
                 if is_checked {
-                    checked_ancestors.push((task, false));
+                    checked_ancestors.push((task, i + 1));
                 } else {
-                    for a in checked_ancestors.iter_mut() {
-                        a.1 = true;
-                    }
-                    headers_and_tasks.extend(checked_ancestors.iter().map(|a| a.0.clone()));
-                    headers_and_tasks.push(task);
+                    headers_and_tasks.extend(checked_ancestors.iter().map(|a| (a.1, a.0.clone())));
+                    headers_and_tasks.push((i + 1, task));
                 }
             }
         }

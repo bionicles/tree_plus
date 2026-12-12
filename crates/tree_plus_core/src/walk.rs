@@ -36,7 +36,54 @@ fn pool() -> &'static rayon::ThreadPool {
 
 /// Build a `TreePlus` from seed path/glob strings (legacy `from_seeds`).
 pub fn from_seeds(seeds: &[String], config: &TreePlusConfig) -> TreePlus {
-    pool().install(|| from_seeds_inner(seeds, config))
+    let mut tree = pool().install(|| from_seeds_inner(seeds, config));
+    if config.query.active() || config.changed.is_some() {
+        prune(&mut tree, config.query.active());
+    }
+    tree
+}
+
+fn prune(tree: &mut TreePlus, query: bool) -> bool {
+    tree.subtrees.retain_mut(|n| prune(n, query));
+    tree.diagnostic.is_some()
+        || !tree.subtrees.is_empty()
+        || (tree.is_file()
+            && (!query
+                || tree.summary.as_ref().is_some_and(|s| s.1.total > 0)
+                || tree
+                    .outline
+                    .as_ref()
+                    .is_some_and(|o| !o.declarations.is_empty())))
+}
+
+/// Git for Windows and Rust can spell the same path with different drive
+/// casing, separators, short names and verbatim prefixes. Use a single
+/// filesystem identity on both sides. Avoid per-entry realpath on Linux.
+pub fn changed_key(path: &Path) -> std::io::Result<PathBuf> {
+    if cfg!(windows)
+        || cfg!(target_os = "macos")
+        || path
+            .components()
+            .any(|p| p == std::path::Component::ParentDir)
+    {
+        path.canonicalize()
+    } else {
+        std::path::absolute(path)
+    }
+}
+
+fn selected(p: &Path, config: &TreePlusConfig) -> bool {
+    if let Some(cache) = &config.cache {
+        if p.file_name() == cache.directory().file_name()
+            && p.canonicalize().is_ok_and(|c| c == cache.directory())
+        {
+            return false;
+        }
+    }
+    config
+        .changed
+        .as_ref()
+        .is_none_or(|set| !p.is_symlink() && changed_key(p).is_ok_and(|key| set.contains(&key)))
 }
 
 fn from_seeds_inner(seeds: &[String], config: &TreePlusConfig) -> TreePlus {
@@ -60,7 +107,7 @@ fn from_seeds_inner(seeds: &[String], config: &TreePlusConfig) -> TreePlus {
     let mut filter_globs: Vec<String> = config.globs.clone();
     for seed in &seeds {
         let path = Path::new(seed);
-        if path.is_file() {
+        if path.is_file() && selected(path, config) {
             file_paths.push(path.to_path_buf());
         } else if path.is_dir() {
             folder_paths.push(path.to_path_buf());
@@ -151,9 +198,23 @@ pub fn from_folder(
         .unwrap_or_else(|| folder_path.to_string_lossy().into_owned());
     let mut node = TreePlus::new(Category::Folder, name);
 
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(folder_path)
-        .map(|rd| rd.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
+    let mut entries = Vec::new();
+    match std::fs::read_dir(folder_path) {
+        Ok(rd) => {
+            for e in rd {
+                match e {
+                    Ok(e) => entries.push(e.path()),
+                    Err(e) => {
+                        node.diagnostic = Some(e.to_string());
+                    }
+                }
+            }
+        }
+        Err(e) => node.diagnostic = Some(e.to_string()),
+    }
+    if node.diagnostic.is_some() {
+        node.path = Some(folder_path.to_string_lossy().into_owned());
+    }
     entries.sort_by_key(|a| os_sort_key(&a.to_string_lossy()));
 
     // partition first so files can be processed in parallel deterministically
@@ -162,7 +223,8 @@ pub fn from_folder(
         // The seed itself was requested explicitly. Only test new path
         // components so a project under an ignored ancestor still works.
         .filter(|p| {
-            globs.is_none_or(|g| g.contains(p))
+            selected(p, config)
+                && globs.is_none_or(|g| g.contains(p))
                 && p.file_name()
                     .is_some_and(|n| !ignore.matches_path(Path::new(n)))
         })
@@ -211,11 +273,23 @@ pub fn from_file(file_path: &Path, config: &TreePlusConfig) -> TreePlus {
     node.line_count = counts.n_lines;
     if !config.concise {
         if counts.n_tokens > config.max_tokens {
-            node.components
-                .push("[skipped] source exceeds token limit".into());
+            node.diagnostic = Some("skipped: source exceeds token limit".into());
         } else {
-            node.components = try_extract_components(file_path, bytes, config, &mut node.outline)
-                .unwrap_or_else(|_| Vec::new());
+            match try_extract_components(file_path, bytes, config, &mut node.outline) {
+                Ok(labels) => node.components = labels,
+                Err(e) => node.diagnostic = Some(e.to_string()),
+            }
+            if let Some(outline) = node.outline.as_ref().filter(|o| o.recovered) {
+                let where_ = outline
+                    .error_line
+                    .map_or(String::new(), |n| format!(" at L{n}"));
+                node.diagnostic = Some(format!(
+                    "parser recovered from syntax errors{where_}; outline may be incomplete"
+                ));
+            }
+            if config.output == crate::config::Output::Text {
+                node.outline = None;
+            }
         }
     }
     if config.output == crate::config::Output::Stats {
@@ -237,6 +311,7 @@ pub fn from_glob_pattern(
 ) -> TreePlus {
     let mut node = TreePlus::new(Category::Glob, pattern);
     let mut matches = glob_relative(Path::new(""), pattern, ignore);
+    matches.retain(|p| selected(p, config));
     matches.sort_by_key(|a| os_sort_key(&a.to_string_lossy()));
     node.subtrees = matches
         .into_par_iter()

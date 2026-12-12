@@ -182,7 +182,7 @@ fn signature<'a>(node: Node, end: usize, src: &'a str) -> &'a str {
 /// Accept only that subset. Anything more complex takes the grammar path.
 fn register_map(src: &str, skip_macros: bool) -> Option<Outline> {
     let mut out = Outline {
-        language: "c",
+        language: "c".into(),
         ..Default::default()
     };
     let mut comment = false;
@@ -279,8 +279,9 @@ fn extract_inner(src: &str, skip_macros: bool, fast: bool) -> Result<Outline, Ex
     let tree = parse(&input, &tree_sitter_c::LANGUAGE.into())?;
     let root = tree.root_node();
     let mut out = Outline {
-        language: "c",
+        language: "c".into(),
         recovered: root.has_error(),
+        error_line: super::error_line(root),
         ..Default::default()
     };
     let mut stack = vec![(root, None::<usize>)];
@@ -304,6 +305,10 @@ fn extract_inner(src: &str, skip_macros: bool, fast: bool) -> Result<Outline, Ex
             out.declarations.push(d);
         };
         match n.kind() {
+            "preproc_include" => {
+                super::imports::include(n, src, &mut out.imports);
+                continue;
+            }
             "function_definition" => {
                 if let (Some(body), Some(name)) = (
                     n.child_by_field_name("body"),

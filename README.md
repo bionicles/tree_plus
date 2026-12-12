@@ -30,8 +30,67 @@ Start with `--stats` for counts by language and kind, public and flagged totals,
 and the longest declaration in lines. Use `--names` to scan a large tree and
 `--signatures` for complete headers. The default tree abbreviates non-Lean
 headers over eight lines or 512 bytes with `…`. `-c` skips extraction entirely.
-`-n` prints inclusive, one-based ranges such as `:L8-13`. Lean shows ranges
-by default. Use `--no-line-numbers` to turn them off.
+Source declarations show inclusive, one-based ranges such as `:L8-13` by
+default. Use `--no-line-numbers` to hide ranges in text. The explicit `-n`
+flag still works. Timing is available on stderr with `--debug`.
+
+### Agent workflows
+
+```sh
+tprs --agent --budget 4000 crates
+tprs --find Cache::fetch tests/tier1/items.rs
+tprs --kind trait,struct --public crates
+tprs --kind test --changed
+tprs --agent --cache --deps crates/tree_plus_core/src/lib.rs
+tprs --find read --json --stats tests/tier1
+```
+
+For example, the second command prints the enclosing implementation and
+the exact lines to read for the method.
+
+```text
+tests/tier1/items.rs
+  L8-13  impl<T> Cache<T> where T: Clone
+    L9-11  pub async fn fetch(&self) -> T
+```
+
+- `--agent` prints one path per file with indented single-line signatures.
+  Use `--names` to shorten them or `-c` for paths alone. Ordering is stable
+  across worker counts. Repeated paths appear once.
+- `--find` matches case-sensitive names and supports lexical owners separated
+  by `::` or `.`. `--kind` accepts comma-separated declaration kinds from
+  `--stats`. Repeat either flag for alternatives. The two filters intersect.
+  Enclosing declarations appear as context and do not inflate hit counts.
+  `function` includes methods and common language aliases. `test` recognizes
+  Rust test attributes, Python and Swift naming conventions, Go test and
+  benchmark names, Java/Kotlin annotations and JS/TS test calls.
+- `--budget N` caps stdout at **4 × N Unicode characters**, including paths,
+  spaces and newlines. This uses the existing token estimate. Actual model
+  token counts vary. Output stops before a partial record and reports
+  truncation on stderr. The budget applies to agent text only.
+- `--deps` (alias `--imports`) includes static imports, includes and manifest
+  dependencies. A local target appears after `->` when a candidate file
+  exists. JSON exposes `outline.imports` with module, range and optional
+  target. Resolution uses file layout and common relative paths. Package
+  aliases, dynamic imports and build-specific search paths may be unresolved.
+- `--changed` asks Git for staged, unstaged and non-ignored untracked files
+  under the selected seeds. It reads current working-tree contents. Deleted
+  paths, submodules and symlinks are excluded. Normal ignores and globs apply.
+- `--cache` stores unfiltered outlines locally. Set `--cache-dir DIR` to use
+  a dedicated directory or omit both flags for a read-only scan. The default
+  cache is under `$XDG_CACHE_HOME/tprs`, `%LOCALAPPDATA%/tprs` or
+  `~/.cache/tprs`. Treat it as private source data. Delete the cache to
+  reclaim space. Use `--debug` to see hit, miss and write-error counts.
+- `--find`, `--kind`, `--deps` and `--budget` select agent text automatically.
+  Use JSON for machine-readable queries or stats for filtered counts.
+  Dependencies and budgets cannot be combined with stats.
+
+Diagnostics go to stderr, with a summary after five problems. Use `--debug`
+for the full list. JSON reports problems on the affected node as
+`diagnostic`, with `outline.error_line` for located syntax errors. A recovered
+outline may be incomplete. Missing explicit paths and Git failures exit
+unsuccessfully. Binary files and unsupported formats can have no outline.
+SQLite schema entries have no source line numbers.
 
 | Source | What appears in an outline | How `--public` selects declarations |
 |---|---|---|
@@ -41,6 +100,7 @@ by default. Use `--no-line-numbers` to turn them off.
 | JavaScript and JSX | ES modules, CommonJS, classes, object methods, arrow functions and React wrappers | Direct exports and local named export lists. Private `#` members are hidden. |
 | Bash and sh | Functions, aliases, exported variable names, sourced files and calls to `main` | Top-level functions, aliases and exports without a leading underscore. |
 | C and C headers | Functions, prototypes, typedefs, records, fields, enums, macros, initialized globals and Linux syscalls | Excludes file-local static definitions and their members. |
+| C++ and CUDA | Namespaces, classes, templates, members, enums, functions and macros | Honors class and struct access sections and hides file-local static declarations. |
 | Go | Grouped types, aliases, fields, interface methods, receiver methods, functions, constants and variables | Uppercase names, with fields and interface methods scoped to exported types. |
 | Java | Classes, records, interfaces, annotations, enums, fields, constructors and methods | Public declarations and implicitly public interface members and enum constants within public owners. |
 | Kotlin and Kotlin scripts | Classes, objects, companion objects, functions, properties, aliases and enum entries | Default public visibility, excluding private, protected and internal declarations and their members. |
@@ -51,7 +111,10 @@ These are file-local syntax rules. Dynamic exports, macro expansion, generated
 names, cross-file visibility and custom syntax can change the effective API.
 `--trust` selects Lean badges and Rust unsafe declarations, declarations
 containing unsafe blocks, and foreign blocks. It does not trace dependencies.
-Other language extractors still provide their usual labels in the default tree.
+Line-oriented outlines include Markdown and RST headings, SQL tables,
+GraphQL and protobuf fields, Makefile and Justfile targets, requirements and
+environment keys. JSON objects, TOML and YAML show selected keys with source
+locations. CSV and JSONL report header fields from the first line.
 
 `--json` emits one object containing `tree` and optionally `stats`, without
 terminal wrapping or a footer. Walk `subtrees` to each file's `path`.

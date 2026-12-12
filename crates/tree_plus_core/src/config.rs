@@ -31,6 +31,11 @@ pub struct TreePlusConfig {
     pub output: Output,
     /// Omit C preprocessor definitions from outlines.
     pub no_macros: bool,
+    pub query: crate::extract::outline::Query,
+    pub dependencies: bool,
+    pub source_map: bool,
+    pub changed: Option<std::collections::HashSet<std::path::PathBuf>>,
+    pub cache: Option<std::sync::Arc<crate::cache::Cache>>,
     pub outline: crate::extract::outline::Options,
     /// Tokenizer (only `Wc` is supported in the Rust port).
     pub tokenizer: TokenizerName,
@@ -50,6 +55,11 @@ impl Default for TreePlusConfig {
             lean: Default::default(),
             output: Output::Both,
             no_macros: false,
+            query: Default::default(),
+            dependencies: false,
+            source_map: false,
+            changed: None,
+            cache: None,
             outline: Default::default(),
             tokenizer: TokenizerName::Wc,
             syntax: false,

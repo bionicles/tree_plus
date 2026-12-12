@@ -4,7 +4,11 @@
 //! (local filesystem mode). Web/HN modes are deferred; see
 //! docs/rust-port-differences.md.
 
+mod agent;
+mod changed;
+mod deps;
 use std::io::{self, Write};
+use std::path::PathBuf;
 use std::time::Instant;
 
 use clap::Parser;
@@ -79,7 +83,44 @@ struct Cli {
     #[arg(long, alias = "hide-private")]
     public: bool,
 
-    /// Show inclusive declaration line ranges (on by default for Lean).
+    /// Compact path and signature records without decoration or timing.
+    #[arg(long,conflicts_with_all=["json","stats"])]
+    agent: bool,
+
+    /// Exact symbol name, repeat for alternatives. Includes enclosing declarations.
+    #[arg(long, value_name = "SYMBOL", conflicts_with = "concise")]
+    find: Vec<String>,
+
+    /// Declaration kinds (comma-separated or repeated). Includes function and test groups.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        value_name = "KIND",
+        conflicts_with = "concise"
+    )]
+    kind: Vec<String>,
+
+    /// Cap agent output in estimated tokens (four characters each).
+    #[arg(long,value_name="TOKENS",conflicts_with_all=["json","stats"])]
+    budget: Option<usize>,
+
+    /// Include static imports and local dependency targets where resolvable.
+    #[arg(long,alias="imports",conflicts_with_all=["stats","concise"])]
+    deps: bool,
+
+    /// Map existing staged, unstaged and untracked Git files.
+    #[arg(long)]
+    changed: bool,
+
+    /// Reuse content-checked outlines in the user cache directory.
+    #[arg(long, conflicts_with = "concise")]
+    cache: bool,
+
+    /// Store reusable outlines here. Implies --cache.
+    #[arg(long, conflicts_with = "concise")]
+    cache_dir: Option<PathBuf>,
+
+    /// Show inclusive declaration line ranges (default).
     #[arg(short = 'n', long, alias = "lines", overrides_with = "no_line_numbers")]
     line_numbers: bool,
 
@@ -139,7 +180,48 @@ fn run() -> io::Result<()> {
         }
     };
 
+    for seed in &cli.paths {
+        if !tree_plus_core::ignore::is_glob(seed) && !std::path::Path::new(seed).try_exists()? {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("path does not exist: {seed}"),
+            ));
+        }
+    }
+    let query = tree_plus_core::extract::outline::Query {
+        find: cli.find.clone(),
+        kinds: cli.kind.clone(),
+    };
+    let agent = cli.agent
+        || cli.budget.is_some()
+        || (query.active() || cli.deps) && !cli.json && !cli.stats;
+    let cache = if cli.cache || cli.cache_dir.is_some() {
+        let dir = cli
+            .cache_dir
+            .clone()
+            .or_else(|| {
+                std::env::var_os("XDG_CACHE_HOME")
+                    .or_else(|| std::env::var_os("LOCALAPPDATA"))
+                    .map(PathBuf::from)
+                    .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+                    .map(|p| p.join("tprs"))
+            })
+            .ok_or_else(|| io::Error::other("specify --cache-dir to select a cache folder"))?;
+        Some(std::sync::Arc::new(tree_plus_core::cache::Cache::open(
+            dir,
+        )?))
+    } else {
+        None
+    };
     let config = TreePlusConfig {
+        query,
+        cache,
+        source_map: true,
+        dependencies: cli.deps,
+        changed: cli
+            .changed
+            .then(|| changed::files(&cli.paths))
+            .transpose()?,
         ignore: cli.ignore.clone(),
         override_ignore: cli.override_ignore,
         globs: cli.glob.clone(),
@@ -155,10 +237,10 @@ fn run() -> io::Result<()> {
             names: cli.names,
             signatures: cli.signatures,
             public: cli.public,
-            line_numbers: cli.line_numbers,
+            line_numbers: !cli.no_line_numbers,
             trust: cli.trust,
         },
-        output: if cli.json {
+        output: if cli.json || agent {
             Output::Json
         } else if cli.stats {
             Output::Stats
@@ -179,10 +261,29 @@ fn run() -> io::Result<()> {
     let _ = cli.timeout; // compatibility no-op
     let _ = cli.syntax; // plain-text output; highlighting deferred
 
-    let root = from_seeds(&cli.paths, &config);
+    let mut root = from_seeds(&cli.paths, &config);
+    if cli.deps {
+        deps::resolve(&mut root);
+    }
+    if !cli.json {
+        agent::diagnostics(&root, cli.debug);
+    }
+    if let Some(cache) = &config.cache {
+        let (hits, misses, errors) = cache.counts();
+        if cli.debug || errors > 0 {
+            eprintln!("cache hits={hits} misses={misses} write_errors={errors}");
+        }
+    }
+    if cli.debug {
+        eprintln!("scan {:.3}s", start.elapsed().as_secs_f64());
+    }
 
     let width = terminal_width();
     let mut out = io::BufWriter::new(io::stdout().lock());
+    if agent {
+        agent::render(&root, &config, cli.budget, &mut out)?;
+        return out.flush();
+    }
     let stats = cli.stats.then(|| root.declaration_stats());
     if cli.json {
         #[derive(serde::Serialize)]
@@ -225,11 +326,7 @@ fn run() -> io::Result<()> {
     } else {
         footer.push_str(&format!(" syntax={} paths={paths}", py_bool(!cli.syntax)));
     }
-    footer.push_str(&format!(
-        "\n{} in {:.2} second(s).",
-        root.stats(),
-        start.elapsed().as_secs_f64()
-    ));
+    footer.push_str(&format!("\n{}.", root.stats()));
     writeln!(out, "{footer}")?;
     out.flush()
 }
