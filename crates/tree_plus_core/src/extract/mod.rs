@@ -9,6 +9,7 @@ pub mod data;
 pub mod lean;
 pub mod markdown;
 pub mod markers;
+pub mod outline;
 pub mod simple;
 pub mod treesitter;
 
@@ -99,21 +100,18 @@ fn read_first_lines(content: &str, n: usize) -> String {
     lines.join("\n")
 }
 
-/// JS-family extensions (legacy `JS_EXTENSIONS`).
-const JS_EXTENSIONS: &[&str] = &[".js", ".jsx", ".ts", ".tsx"];
 /// C-family extensions (legacy `C_EXTENSIONS`).
 const C_EXTENSIONS: &[&str] = &[".c", ".cpp", ".cc", ".h", ".cu", ".cuh", ".hpp"];
-const PYTHON_EXTENSIONS: &[&str] = &[".py", ".pyi"];
 const MARKDOWN_EXTENSIONS: &[&str] = &[".md", ".markdown", ".mdx", ".mdc"];
 
 /// Extensions recognized by the legacy implementation but deferred in the
 /// Rust port version 1. Files still get TODO/BUG/NOTE markers; component
 /// extraction is tracked in docs/language-roadmap.md.
 const DEFERRED_EXTENSIONS: &[&str] = &[
-    ".php", ".kt", ".swift", ".sh", ".ps1", ".zig", ".rb", ".cs", ".jl", ".scala", ".java", ".pl",
-    ".hs", ".fs", ".lisp", ".clj", ".scm", ".el", ".rkt", ".erl", ".hrl", ".capnp", ".tex", ".f",
-    ".for", ".f77", ".f90", ".f95", ".f03", ".f08", ".tf", ".thy", ".lua", ".tcl", ".m", ".r",
-    ".nb", ".wl", ".matlab", ".ml", ".cbl", ".cobol", ".apl", ".metal", ".wgsl", ".html",
+    ".php", ".ps1", ".zig", ".rb", ".cs", ".jl", ".scala", ".pl", ".hs", ".fs", ".lisp", ".clj",
+    ".scm", ".el", ".rkt", ".erl", ".hrl", ".capnp", ".tex", ".f", ".for", ".f77", ".f90", ".f95",
+    ".f03", ".f08", ".tf", ".thy", ".lua", ".tcl", ".m", ".r", ".nb", ".wl", ".matlab", ".ml",
+    ".cbl", ".cobol", ".apl", ".metal", ".wgsl", ".html",
 ];
 
 /// Whether this extension is deferred (legacy support, no Rust port yet).
@@ -123,17 +121,19 @@ pub fn is_deferred_extension(ext: &str) -> bool {
 
 /// Extract displayable component labels from a file.
 ///
-/// `syntax` mirrors the legacy flag: when false, Rust enum components are
-/// rich-markup-escaped exactly like the legacy renderer expected.
-pub fn extract_components(path: &Path, syntax: bool) -> Vec<String> {
-    try_extract_components(path, syntax, lean::Options::default()).unwrap_or_default()
+/// The legacy markup switch is retained for source compatibility.
+pub fn extract_components(path: &Path, _syntax: bool) -> Vec<String> {
+    try_extract_components(path, None, &Default::default(), &mut None).unwrap_or_default()
 }
 
 pub(crate) fn try_extract_components(
     path: &Path,
-    syntax: bool,
-    lean_options: lean::Options,
+    bytes: Option<Vec<u8>>,
+    config: &crate::TreePlusConfig,
+    result: &mut Option<outline::Outline>,
 ) -> ExtractResult {
+    use crate::config::Output;
+    use treesitter::declarations;
     let path_str = path.to_string_lossy().replace('\\', "/");
     let (base_path, ext) = splitext_lower(&path_str);
     let file_name = base_path
@@ -142,23 +142,83 @@ pub(crate) fn try_extract_components(
         .unwrap_or(&base_path)
         .to_string();
 
-    // sqlite databases are handled before reading the file
-    if ext == ".db" || ext == ".sqlite" {
-        return data::extract_sqlite(path);
+    let mut opts = config.outline;
+    if ext == ".lean" {
+        opts.names |= config.lean.names;
+        opts.public |= config.lean.public;
+        opts.line_numbers |= config.lean.line_numbers;
+        opts.trust |= config.lean.trust;
     }
-
-    if is_binary(path) {
+    if opts.trust && !matches!(ext.as_str(), ".rs" | ".lean") {
         return Ok(Vec::new());
     }
 
-    let raw = std::fs::read(path)?;
-    let full_content = String::from_utf8_lossy(&raw).into_owned();
-    // legacy read_file uses errors="strict": undecodable files read as ""
-    let full_content = if std::str::from_utf8(&raw).is_ok() {
-        full_content
-    } else {
-        String::new()
+    // sqlite databases are handled before reading the file
+    if ext == ".db" || ext == ".sqlite" {
+        return if config.output == Output::Stats || opts.public {
+            Ok(Vec::new())
+        } else {
+            data::extract_sqlite(path)
+        };
+    }
+
+    // File walks already read counted files. Reuse those bytes and check
+    // the prefix before allocating any additional source buffers.
+    let raw = match bytes {
+        Some(raw) => raw,
+        None if is_binary(path) => return Ok(Vec::new()),
+        None => std::fs::read(path)?,
     };
+    if is_binary_bytes(&raw[..raw.len().min(BINARY_CHECK_SIZE)]) {
+        return Ok(Vec::new());
+    }
+    let full_content = String::from_utf8(raw).unwrap_or_default();
+    let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let mut outline = if ext == ".lean" {
+        Some(lean::declarations(&full_content))
+    } else if matches!(ext.as_str(), ".c" | ".h")
+        && !treesitter::c_cpp::looks_like_cpp(&full_content)
+    {
+        Some(treesitter::c::extract(&full_content, config.no_macros)?)
+    } else if let Some(language) = declarations::detect(&ext, filename, &full_content) {
+        Some(declarations::extract(language, &full_content)?)
+    } else {
+        None
+    };
+    if let Some(ref mut data) = outline {
+        data.filter(opts);
+        let mut labels = Vec::new();
+        if config.output != Output::Stats
+            && !opts.trust
+            && !opts.public
+            && !config.outline.names
+            && !opts.signatures
+        {
+            labels = markers::extract_markers(&full_content);
+            if data.language == "typescript" && !opts.line_numbers {
+                if filename.ends_with(".spec.ts") {
+                    labels.extend(simple::angular_spec(&full_content));
+                }
+                if filename.ends_with("app-routing.module.ts") {
+                    labels.extend(simple::angular_routes(&full_content));
+                }
+
+                if filename.starts_with("environment.") {
+                    labels.extend(simple::environment_ts(&full_content));
+                }
+            }
+        }
+        if matches!(config.output, Output::Both | Output::Text) {
+            labels.extend(data.labels(opts, config.lean.annotate || ext != ".lean"));
+        }
+        if config.output != Output::Text {
+            *result = outline;
+        }
+        return Ok(labels);
+    }
+    if config.output == Output::Stats || opts.trust || opts.public {
+        return Ok(Vec::new());
+    }
 
     // big data files only read a few lines
     let content: String = match ext.as_str() {
@@ -168,30 +228,6 @@ pub(crate) fn try_extract_components(
     };
 
     let components: Vec<String> = match ext.as_str() {
-        e if JS_EXTENSIONS.contains(&e) => {
-            if path_str.ends_with(".d.ts") {
-                Vec::new() // legacy parse_d_dot_ts returns [] (it never appends)
-            } else {
-                let mut components =
-                    treesitter::typescript::extract(&content, e == ".tsx" || e == ".jsx")?;
-                if path_str.contains("spec.ts") {
-                    components = simple::angular_spec(&content);
-                }
-                if path_str.contains("app-routing.module") {
-                    let mut routes = simple::angular_routes(&content);
-                    routes.extend(components);
-                    components = routes;
-                } else if path_str.contains("app.module") {
-                    let mut module = simple::angular_app_module(&content);
-                    module.extend(components);
-                    components = module;
-                } else if file_name == "environment" || file_name.contains("environment.") {
-                    components = simple::environment_ts(&content);
-                }
-                components
-            }
-        }
-        e if PYTHON_EXTENSIONS.contains(&e) => treesitter::python::extract(&content)?,
         e if MARKDOWN_EXTENSIONS.contains(&e) => markdown::extract_md(&content),
         ".rst" => markdown::extract_rst(&content),
         ".json" => {
@@ -209,9 +245,6 @@ pub(crate) fn try_extract_components(
         }
         ".yml" | ".yaml" => data::extract_yml(&content)?,
         e if C_EXTENSIONS.contains(&e) => treesitter::c_cpp::extract(&content, e)?,
-        ".rs" => treesitter::rust::extract(&content, syntax)?,
-        ".go" => treesitter::go::extract(&content)?,
-        ".lean" => lean::outline(&content, lean_options),
         ".sql" => simple::sql(&content),
         ".graphql" => simple::graphql(&content),
         ".proto" => simple::protobuf(&content),
@@ -233,7 +266,7 @@ pub(crate) fn try_extract_components(
     };
 
     // markers skip exactly .txt and .md (legacy quirk: not .markdown/.mdx)
-    if ext == ".txt" || ext == ".md" || (ext == ".lean" && lean_options.trust) {
+    if ext == ".txt" || ext == ".md" {
         Ok(components)
     } else {
         let mut total = markers::extract_markers(&content);

@@ -1,6 +1,7 @@
 //! Lean 4 source outlines. Raw signatures match tree_plus_src/lean.py.
 //! The CLI also requests source ranges, badges and type summaries here,
 //! before discarding the proof text. No compiler or Lake project required.
+use super::outline::{Declaration, Outline};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -187,24 +188,28 @@ pub struct Options {
     pub trust: bool,
 }
 
-fn location(start: usize, end: usize, options: Options) -> String {
-    if !options.line_numbers {
-        String::new()
-    } else if start == end {
-        format!(":L{start} ")
-    } else {
-        format!(":L{start}-{end} ")
-    }
-}
-
 pub fn extract(source: &str) -> Vec<String> {
     outline(source, Options::default())
 }
 
 pub fn outline(source: &str, options: Options) -> Vec<String> {
+    let mut outline = declarations(source);
+    let opts = super::outline::Options {
+        public: options.public,
+        names: options.names,
+        trust: options.trust,
+        line_numbers: options.line_numbers,
+        ..Default::default()
+    };
+    outline.filter(opts);
+    outline.labels(opts, options.annotate)
+}
+
+pub fn declarations(source: &str) -> Outline {
     let source = code(source.trim_start_matches('\u{feff}'));
     let mut lines = source.lines().enumerate().peekable();
     let mut result = Vec::new();
+    let mut scopes = Vec::new();
     let mut attributes = String::new();
     while let Some((index, raw)) = lines.next() {
         let line = raw.trim();
@@ -220,9 +225,7 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
         let Some(cmd) = COMMAND.captures(line) else {
             attributes.clear();
             if let Some(title) = line.strip_prefix("/-! ") {
-                if !options.trust {
-                    result.push(location(start, start, options) + title);
-                }
+                result.push(context("heading", title, start));
             }
             continue;
         };
@@ -234,9 +237,15 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
         let unsafe_decl = modifiers.any(|m| m == "unsafe");
         attributes.push_str(line);
         if matches!(kind, "import" | "namespace" | "section" | "mutual" | "end") {
-            if !options.trust {
-                result.push(location(start, start, options) + &attributes);
+            if kind == "end" {
+                scopes.pop();
             }
+            let mut entry = context(kind, &attributes, start);
+            entry.parent = scopes.last().copied();
+            if matches!(kind, "namespace" | "section" | "mutual") {
+                scopes.push(result.len());
+            }
+            result.push(entry);
             attributes.clear();
             continue;
         }
@@ -244,7 +253,7 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
         let indent = raw.len() - raw.trim_start().len();
         let inductive =
             matches!(kind, "inductive" | "coinductive") || line.starts_with("class inductive ");
-        let preview = options.annotate && (inductive || matches!(kind, "class" | "structure"));
+        let preview = inductive || matches!(kind, "class" | "structure");
         let mut members = Members::default();
         let mut header = Header::default();
         let mut body = header.append(&attributes);
@@ -255,8 +264,8 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
         }
         attributes.clear();
         let mut end = start;
-        let check_trust = options.annotate || options.trust;
-        let mut hole = check_trust && has_hole(line);
+
+        let mut hole = has_hole(line);
         while let Some(&(n, next)) = lines.peek() {
             let part = next.trim();
             if part.is_empty() {
@@ -273,7 +282,7 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
             }
             lines.next();
             end = n + 1;
-            hole |= check_trust && has_hole(part);
+            hole |= has_hole(part);
             if body.is_none() {
                 // A match in the proposition has alternatives too. Only
                 // equation-style definitions start their body at a pipe.
@@ -299,60 +308,81 @@ pub fn outline(source: &str, options: Options) -> Vec<String> {
             }
         }
 
-        if options.public && private {
-            continue;
+        let mut trust = Vec::new();
+        if matches!(kind, "axiom" | "constant") {
+            trust.push("axiom");
         }
-        let mut badges = String::new();
-        if check_trust {
-            if kind == "axiom" || kind == "constant" {
-                badges.push_str("[axiom] ");
-            }
-            if kind == "opaque" {
-                badges.push_str("[opaque] ");
-            }
-            if unsafe_decl {
-                badges.push_str("[unsafe] ");
-            }
-            if hole {
-                badges.push_str("[sorry] ");
-            }
+        if kind == "opaque" {
+            trust.push("opaque");
         }
-        if options.trust && badges.is_empty() {
-            continue;
+        if unsafe_decl {
+            trust.push("unsafe");
         }
-        if options.names {
-            compact(&mut header.text);
+        if hole {
+            trust.push("sorry");
         }
-        if preview {
+        let preview = preview.then(|| {
             let what = if inductive { "ctor" } else { "field" };
             let plural = if members.count == 1 { "" } else { "s" };
-            header
-                .text
-                .push_str(&format!(" ({} {what}{plural})", members.count));
-        }
-        result.push(location(start, end, options) + &badges + &header.text);
+            format!(" ({} {what}{plural})", members.count)
+        });
+        result.push(Declaration {
+            kind: kind.into(),
+            parent: scopes.last().copied(),
+            name: name_range(&header.text)
+                .map(|r| header.text[r].to_owned())
+                .unwrap_or_default(),
+            signature: header.text,
+            start_line: start,
+            end_line: end,
+            public: !private,
+            trust,
+            preview,
+            ..Default::default()
+        });
     }
-    result
+    Outline {
+        language: "lean",
+        declarations: result,
+        recovered: false,
+    }
+}
+
+fn context(kind: &str, text: &str, start: usize) -> Declaration {
+    Declaration {
+        kind: kind.into(),
+        signature: text.into(),
+        name: text.split_once(' ').map_or("", |(_, n)| n).into(),
+        start_line: start,
+        end_line: start,
+        public: true,
+        context: true,
+        ..Default::default()
+    }
 }
 
 /// Preserve anonymous statements and context, shorten named declarations.
 pub fn compact(label: &mut String) {
+    if let Some(name) = name_range(label) {
+        label.truncate(name.end);
+    }
+}
+
+fn name_range(label: &str) -> Option<std::ops::Range<usize>> {
     static NAME: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^(?:«[^»]+»|[^\s:({\[⦃«])+").unwrap());
-    let Some(cmd) = COMMAND.captures(label) else {
-        return;
-    };
+    let cmd = COMMAND.captures(label)?;
     if matches!(&cmd[1], "example" | "variable" | "universe" | "import") {
-        return;
+        return None;
     }
     let mut rest = &label[cmd.get(1).unwrap().end()..];
     if &cmd[1] == "class" && rest.starts_with(" inductive ") {
         rest = &rest[" inductive".len()..];
     }
     rest = rest.trim_start();
-    if let Some(name) = NAME.find(rest) {
-        label.truncate(label.len() - rest.len() + name.end());
-    }
+    let name = NAME.find(rest)?;
+    let offset = label.len() - rest.len();
+    Some(offset + name.start()..offset + name.end())
 }
 
 #[cfg(test)]

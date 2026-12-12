@@ -6,11 +6,9 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 
 use crate::config::TreePlusConfig;
-use crate::count::count_tokens_lines;
+use crate::count::{count_tokens_lines_bytes, skip_counting};
 use crate::extract::try_extract_components;
-use crate::ignore::{
-    amortize_globs, is_glob, parse_ignore, should_ignore, AmortizedGlobs, IgnorePatterns,
-};
+use crate::ignore::{filtered_globs, is_glob, parse_ignore, AmortizedGlobs, IgnorePatterns};
 use crate::model::{Category, TreePlus};
 use crate::sort::os_sort_key;
 
@@ -20,7 +18,15 @@ use crate::sort::os_sort_key;
 /// worker stacks segfault on big trees (e.g. torvalds/linux `drivers/`).
 fn pool() -> &'static rayon::ThreadPool {
     static POOL: std::sync::LazyLock<rayon::ThreadPool> = std::sync::LazyLock::new(|| {
+        // Each worker can hold an entire syntax tree. Bound the default
+        // working set on many-core machines, respecting Rayon's override.
+        let workers = if std::env::var_os("RAYON_NUM_THREADS").is_some() {
+            0
+        } else {
+            std::thread::available_parallelism().map_or(1, |n| n.get().min(16))
+        };
         rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
             .stack_size(16 * 1024 * 1024)
             .build()
             .expect("build worker pool")
@@ -76,7 +82,7 @@ fn from_seeds_inner(seeds: &[String], config: &TreePlusConfig) -> TreePlus {
         } else {
             folder_paths.clone()
         };
-        let mut amortized = amortize_globs(&glob_roots, &filter_globs);
+        let mut amortized = filtered_globs(&glob_roots, &filter_globs, &ignore);
         if let Some(a) = amortized.as_mut() {
             // directly-provided files dodge the glob filter
             for f in &file_paths {
@@ -111,7 +117,7 @@ fn from_seeds_inner(seeds: &[String], config: &TreePlusConfig) -> TreePlus {
     parsed.sort_by_key(|a| os_sort_key(&a.0));
 
     let forest: Vec<TreePlus> = parsed
-        .into_iter()
+        .into_par_iter()
         .map(|(_, seed)| match seed {
             Seed::Folder(p) => from_folder(&p, &ignore, globs.as_ref(), config),
             Seed::File(p) => from_file(&p, config),
@@ -153,11 +159,16 @@ pub fn from_folder(
     // partition first so files can be processed in parallel deterministically
     let kept: Vec<(PathBuf, bool)> = entries
         .into_iter()
-        .filter(|p| !should_ignore(p, ignore, globs))
+        // The seed itself was requested explicitly. Only test new path
+        // components so a project under an ignored ancestor still works.
+        .filter(|p| {
+            globs.is_none_or(|g| g.contains(p))
+                && p.file_name()
+                    .is_some_and(|n| !ignore.matches_path(Path::new(n)))
+        })
         .filter_map(|p| {
-            let is_dir = p.is_dir();
-            let is_file = p.is_file();
-            if is_dir || is_file {
+            let is_dir = p.is_dir() && !p.is_symlink();
+            if is_dir || p.is_file() {
                 Some((p, is_dir))
             } else {
                 None
@@ -181,27 +192,38 @@ pub fn from_folder(
 
 /// Build a tree from a file (legacy `_from_file`).
 pub fn from_file(file_path: &Path, config: &TreePlusConfig) -> TreePlus {
-    let counts = count_tokens_lines(file_path).unwrap_or_default();
+    let bytes = if skip_counting(file_path) {
+        None
+    } else {
+        std::fs::read(file_path).ok()
+    };
+    let counts = bytes
+        .as_deref()
+        .map(count_tokens_lines_bytes)
+        .unwrap_or_default();
     let name = file_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| file_path.to_string_lossy().into_owned());
     let mut node = TreePlus::new(Category::File, name);
+    node.path = Some(file_path.to_string_lossy().into_owned());
     node.token_count = counts.n_tokens;
     node.line_count = counts.n_lines;
-    if config.lean.trust {
-        if !node.name.to_ascii_lowercase().ends_with(".lean") {
-            return node;
-        }
+    if !config.concise {
         if counts.n_tokens > config.max_tokens {
             node.components
-                .push("[skipped] Lean source exceeds token limit".into());
-            return node;
+                .push("[skipped] source exceeds token limit".into());
+        } else {
+            node.components = try_extract_components(file_path, bytes, config, &mut node.outline)
+                .unwrap_or_else(|_| Vec::new());
         }
     }
-    if !config.concise && counts.n_tokens <= config.max_tokens {
-        node.components =
-            try_extract_components(file_path, config.syntax, config.lean).unwrap_or_default();
+    if config.output == crate::config::Output::Stats {
+        if let Some(outline) = node.outline.take() {
+            let mut counts = crate::model::DeclarationCounts::default();
+            counts.record(&outline);
+            node.summary = Some(Box::new((outline.language, counts)));
+        }
     }
     node
 }
@@ -214,25 +236,40 @@ pub fn from_glob_pattern(
     config: &TreePlusConfig,
 ) -> TreePlus {
     let mut node = TreePlus::new(Category::Glob, pattern);
-    let mut matches = glob_relative(Path::new(""), pattern);
+    let mut matches = glob_relative(Path::new(""), pattern, ignore);
     matches.sort_by_key(|a| os_sort_key(&a.to_string_lossy()));
-    for m in matches {
-        if m.is_dir() {
-            node.subtrees.push(from_folder(&m, ignore, None, config));
-        } else if m.is_file() {
-            node.subtrees.push(from_file(&m, config));
-        }
-    }
+    node.subtrees = matches
+        .into_par_iter()
+        .filter_map(|m| {
+            if m.is_dir() && !m.is_symlink() {
+                Some(from_folder(&m, ignore, None, config))
+            } else if m.is_file() {
+                Some(from_file(&m, config))
+            } else {
+                None
+            }
+        })
+        .collect();
     node
 }
 
-/// Minimal `pathlib.Path.glob` for relative patterns: segments are fnmatch
+/// Expand path patterns with a literal prefix. Segments are fnmatch
 /// globs, `**` matches any number of directories.
-fn glob_relative(base: &Path, pattern: &str) -> Vec<PathBuf> {
+fn glob_relative(base: &Path, pattern: &str, ignore: &IgnorePatterns) -> Vec<PathBuf> {
     use crate::ignore::fnmatch_translate;
     use regex::Regex;
 
-    let segments: Vec<&str> = pattern.split('/').filter(|s| !s.is_empty()).collect();
+    let path = Path::new(pattern);
+    let mut prefix = base.to_path_buf();
+    let mut parts = path.components().peekable();
+    while parts
+        .peek()
+        .is_some_and(|c| !is_glob(&c.as_os_str().to_string_lossy()))
+    {
+        prefix.push(parts.next().unwrap().as_os_str());
+    }
+    let base = prefix.as_path();
+    let segments: Vec<_> = parts.filter_map(|c| c.as_os_str().to_str()).collect();
     let mut current: Vec<PathBuf> = vec![if base.as_os_str().is_empty() {
         PathBuf::from(".")
     } else {
@@ -244,7 +281,7 @@ fn glob_relative(base: &Path, pattern: &str) -> Vec<PathBuf> {
         if *segment == "**" {
             for dir in &current {
                 next.push(dir.clone());
-                collect_dirs_recursive(dir, &mut next);
+                collect_dirs_recursive(dir, &mut next, ignore);
             }
         } else {
             let Ok(re) = Regex::new(&fnmatch_translate(segment)) else {
@@ -257,9 +294,9 @@ fn glob_relative(base: &Path, pattern: &str) -> Vec<PathBuf> {
                 for entry in entries.flatten() {
                     let name = entry.file_name();
                     let Some(name) = name.to_str() else { continue };
-                    if re.is_match(name) {
+                    if re.is_match(name) && !ignore.matches_path(Path::new(name)) {
                         let p = entry.path();
-                        if last || p.is_dir() {
+                        if last || (p.is_dir() && !p.is_symlink()) {
                             next.push(p);
                         }
                     }
@@ -275,15 +312,17 @@ fn glob_relative(base: &Path, pattern: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-fn collect_dirs_recursive(dir: &Path, out: &mut Vec<PathBuf>) {
+fn collect_dirs_recursive(dir: &Path, out: &mut Vec<PathBuf>, ignore: &IgnorePatterns) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries.flatten() {
         let p = entry.path();
-        if p.is_dir() {
+        if entry.file_type().is_ok_and(|ty| ty.is_dir())
+            && !ignore.matches_path(Path::new(&entry.file_name()))
+        {
             out.push(p.clone());
-            collect_dirs_recursive(&p, out);
+            collect_dirs_recursive(&p, out, ignore);
         }
     }
 }

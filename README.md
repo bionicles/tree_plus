@@ -13,6 +13,83 @@
 [![Linux & MacOS](https://github.com/bionicles/tree_plus/actions/workflows/unix.yml/badge.svg)](https://github.com/bionicles/tree_plus/actions/workflows/unix.yml)
 [![Microsoft](https://github.com/bionicles/tree_plus/actions/workflows/microsoft.yml/badge.svg)](https://github.com/bionicles/tree_plus/actions/workflows/microsoft.yml)
 
+## Map a codebase with Rust
+
+From this checkout, install just `tprs` to leave the Python command available.
+
+```sh
+cargo install --locked --path crates/tree_plus_cli --bin tprs
+tprs --stats .
+tprs -n --public --names crates
+tprs --signatures -n tests/tier1/api.d.ts
+tprs --json --stats tests/tier1
+tprs --trust -n crates tests/lean
+```
+
+Start with `--stats` for counts by language and kind, public and flagged totals,
+and the longest declaration in lines. Use `--names` to scan a large tree and
+`--signatures` for complete headers. The default tree abbreviates non-Lean
+headers over eight lines or 512 bytes with `…`. `-c` skips extraction entirely.
+`-n` prints inclusive, one-based ranges such as `:L8-13`. Lean shows ranges
+by default. Use `--no-line-numbers` to turn them off.
+
+| Source | What appears in an outline | How `--public` selects declarations |
+|---|---|---|
+| Rust | Traits, impls, generics, functions, types, enum variants, fields, macros and re-exports | Unrestricted `pub`, exported macros and inherited trait or enum members. Impls account for private types and traits in the same scope. |
+| Python and stubs | Decorated and async definitions, nested functions, type aliases, annotated fields and constants | Literal `__all__` where present, otherwise underscore conventions. Includes public class methods and special methods. |
+| TypeScript and TSX | Declaration files, overloads, namespaces, interfaces, types, enums, decorators and components | Exports, global ambient declarations and visible members. Private and protected members are hidden. |
+| JavaScript and JSX | ES modules, CommonJS, classes, object methods, arrow functions and React wrappers | Direct exports and local named export lists. Private `#` members are hidden. |
+| Bash and sh | Functions, aliases, exported variable names, sourced files and calls to `main` | Top-level functions, aliases and exports without a leading underscore. |
+| C and C headers | Functions, prototypes, typedefs, records, fields, enums, macros, initialized globals and Linux syscalls | Excludes file-local static definitions and their members. |
+| Go | Grouped types, aliases, fields, interface methods, receiver methods, functions, constants and variables | Uppercase names, with fields and interface methods scoped to exported types. |
+| Java | Classes, records, interfaces, annotations, enums, fields, constructors and methods | Public declarations and implicitly public interface members and enum constants within public owners. |
+| Kotlin and Kotlin scripts | Classes, objects, companion objects, functions, properties, aliases and enum entries | Default public visibility, excluding private, protected and internal declarations and their members. |
+| Swift | Types, protocols, extensions, cases, properties, initializers and functions | Public and open declarations, protocol requirements, enum cases and members of public extensions unless restricted. |
+| Lean 4 | Mathematical statements, namespace context, constructors and field counts | Explicitly private declarations are hidden. |
+
+These are file-local syntax rules. Dynamic exports, macro expansion, generated
+names, cross-file visibility and custom syntax can change the effective API.
+`--trust` selects Lean badges and Rust unsafe declarations, declarations
+containing unsafe blocks, and foreign blocks. It does not trace dependencies.
+Other language extractors still provide their usual labels in the default tree.
+
+`--json` emits one object containing `tree` and optionally `stats`, without
+terminal wrapping or a footer. Walk `subtrees` to each file's `path`.
+`outline.declarations` contains full signatures, names, kinds, line ranges,
+visibility, trust markers and a zero-based `parent` index into that file's
+filtered list. A null parent means top level. Context entries such as Lean
+namespaces are excluded from statistics. Tree-sitter reports syntax recovery
+as `outline.recovered`. Lean uses its own scanner and cannot certify syntax.
+Files outside these languages may have only `components`. The JSON keeps
+signatures and ranges even when text formatting flags are set.
+
+The walker skips directory symlinks and respects ignored directories below
+each seed. An unmatched `-g` filter yields zero files. Set
+`RAYON_NUM_THREADS` to override the default of up to 16 parser workers.
+See the [Tier 1 checks and measurements](docs/tier1.md).
+
+### Exploring C and Linux
+
+```sh
+tprs --stats ~/hax/externals/linux
+tprs -n --names --no-macros ~/hax/externals/linux/kernel/sched
+tprs --public -n ~/hax/externals/linux/kernel/sys.c
+```
+
+Use `--no-macros` to omit C `#define` rows, especially large register maps.
+Linux syscall declarations remain visible. The C outline covers file-scope
+declarations. It skips function interiors and initializer contents, keeps
+the entire body in each source range, and includes alternative preprocessor
+branches without evaluating a kernel configuration. Local macros, declarations
+inside functions and symbols generated by arbitrary macros can be absent.
+`recovered` concerns the parsed outline, so a false value does not validate
+the original function bodies. Files above the existing one-million-token
+limit still skip extraction. For memory-sensitive scans, use `--stats`
+alone or reduce `RAYON_NUM_THREADS`. JSON retains all selected declarations.
+See [kernel benchmarks and checks](docs/performance.md#linux-v615-c-outlines).
+
+## Python CLI
+
 **Supported Python Versions:**
 
 ![Python 3.8](https://img.shields.io/badge/Python-3.8-blue)

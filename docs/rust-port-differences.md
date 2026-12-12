@@ -1,8 +1,10 @@
 # Intentional Differences from the Python Implementation
 
-Everything not listed here is byte-identical for the version-1 scope; the
-golden parity suite (`cargo test -p tree_plus_core --test golden_parity`)
-enforces it against outputs captured from the legacy implementation.
+The [Rust CLI guide](../README.md#map-a-codebase-with-rust) describes the
+current declaration views. Legacy captures remain under `tests/golden/legacy`.
+The parity tests check changed labels against `tests/golden/tier1.json`
+before comparing the surrounding tree with its historical snapshot.
+The CLI tests check the new tree directly against `tests/golden/tier1.txt`.
 
 ## Output differences (version-1 languages)
 
@@ -17,22 +19,17 @@ enforces it against outputs captured from the legacy implementation.
    string contains the word "function". Tree-sitter does not parse string
    contents, so this artifact is gone.
 
-3. **A few regex-noise lines are no longer emitted** for TS/JS and C/C++:
-   the legacy "method" pattern matched some bare call statements. The common
-   ones (`super(...)`, simple `name(args);` calls, `while((...))`, indented
-   `asm(...)`, pybind `.def("...` chains) are still emitted for parity, but
-   awaited calls and calls with complex callees that the legacy regex happened
-   to match in other codebases may differ. Fixture-covered cases all match.
+3. **Structural declarations.** Python async functions and Rust restricted
+   visibility are included. TypeScript preserves type predicates, overloads
+   and declaration files. Calls are omitted from JS/TS outlines. Bash
+   exports and aliases show names without their assigned values.
+   C outlines include prototypes, render typedef aliases with the record
+   header and omit control flow and calls inside function bodies.
+   Go includes grouped types, generic declarations and empty functions.
+   Java, Kotlin and Swift now emit declarations with lexical parents.
 
-4. **Type predicates are no longer truncated mid-token in new code paths.**
-   Where the legacy lazily stopped a TS return type at the first ` {`
-   (e.g. `): ticket is`), the port reproduces the truncation for parity; this
-   is noted as a known legacy wart to revisit in version 2.
-
-**Lean CLI annotations.** Raw library signatures still match the Python
-fixtures. The Rust CLI enables type previews and trust badges, and offers
-`--public`, `--trust` and `-n/--line-numbers` for Lean. See the
-[Lean usage guide](../README.md#exploring-lean-4-projects).
+4. **Traversal.** Package entry points such as `__init__.py` are included.
+   Empty filters stay empty and recursive scans skip directory symlinks.
 
 ## Binary name / migration
 
@@ -52,17 +49,13 @@ cargo install --path crates/tree_plus_cli                   # both binaries
    error instead of importing tiktoken. (`-T wc` is accepted.)
 
 6. **Web modes are deferred.** URL seeds, `--yc`/`--hn`, `-m`, and
-   `-l` are not implemented; Rust uses `-n` for Lean line numbers. Local
+   `-l` are not implemented; Rust uses `-n` for declaration line ranges. Local
    filesystem mode is complete.
 
-7. **Syntax highlighting is deferred.** Output is plain text (identical to
-   the legacy `into_str()` capture). `-s` is accepted for compatibility.
-   Note the legacy enum markup escaping (e.g. `#\[default]`) is preserved so
-   plain-text output matches the legacy renderer byte-for-byte.
+7. **Output is plain text.** The CLI accepts `-s` for compatibility.
 
-8. **`--timeout` is accepted and ignored.** The Rust extractors are
-   linear-time; there is no regex timeout to configure. The legacy behavior
-   of returning zero components when extraction fails is preserved.
+8. **Timeouts.** The CLI accepts `--timeout` for compatibility. The
+   extractors do not implement a per-file timeout.
 
 9. **Sort tie-breaking.** Names that differ only by case (identical natural
    sort keys) fall back to raw byte order in Rust; Python fell back to

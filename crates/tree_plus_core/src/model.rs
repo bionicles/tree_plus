@@ -5,7 +5,7 @@
 //! COMPONENT categories; URL/TAG are deferred web-mode categories).
 
 /// Category of a `TreePlus` node.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Category {
     Root,
     Glob,
@@ -18,7 +18,7 @@ pub enum Category {
 ///
 /// `components` holds the extracted display labels for FILE nodes
 /// (the legacy Python stored these in `subtrees` as `List[str]`).
-#[derive(Debug, Clone)]
+#[derive(serde::Serialize, Debug, Clone)]
 pub struct TreePlus {
     pub category: Category,
     pub name: String,
@@ -28,6 +28,12 @@ pub struct TreePlus {
     pub subtrees: Vec<TreePlus>,
     /// Extracted component labels (only for FILE nodes).
     pub components: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<crate::extract::outline::Outline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip)]
+    pub(crate) summary: Option<Box<(&'static str, DeclarationCounts)>>,
 }
 
 impl TreePlus {
@@ -39,6 +45,9 @@ impl TreePlus {
             token_count: 0,
             subtrees: Vec::new(),
             components: Vec::new(),
+            outline: None,
+            path: None,
+            summary: None,
         }
     }
 
@@ -121,5 +130,59 @@ mod tests {
         assert_eq!(folder.n_files(), 1);
         assert_eq!(folder.n_lines(), 10);
         assert_eq!(folder.n_tokens(), 100);
+    }
+}
+
+pub type DeclarationStats = std::collections::BTreeMap<&'static str, DeclarationCounts>;
+
+#[derive(Clone, Debug, Default, serde::Serialize)]
+pub struct DeclarationCounts {
+    pub total: usize,
+    pub public: usize,
+    pub flagged: usize,
+    pub max_lines: usize,
+    pub by_kind: std::collections::BTreeMap<String, usize>,
+}
+
+impl TreePlus {
+    pub fn declaration_stats(&self) -> DeclarationStats {
+        let mut stats = DeclarationStats::new();
+        let mut stack = vec![self];
+        while let Some(node) = stack.pop() {
+            stack.extend(&node.subtrees);
+            if let Some(outline) = &node.outline {
+                let counts = stats.entry(outline.language).or_default();
+                counts.record(outline);
+            }
+            if let Some((language, summary)) = node.summary.as_deref() {
+                let counts = stats.entry(language).or_default();
+                counts.total += summary.total;
+                counts.public += summary.public;
+                counts.flagged += summary.flagged;
+                counts.max_lines = counts.max_lines.max(summary.max_lines);
+                for (kind, n) in &summary.by_kind {
+                    *counts.by_kind.entry(kind.clone()).or_default() += n;
+                }
+            }
+        }
+        stats
+    }
+}
+
+impl DeclarationCounts {
+    pub(crate) fn record(&mut self, outline: &crate::extract::outline::Outline) {
+        for d in outline.declarations.iter().filter(|d| !d.context) {
+            self.total += 1;
+            self.public += usize::from(d.public);
+            self.flagged += usize::from(!d.trust.is_empty());
+            self.max_lines = self
+                .max_lines
+                .max(d.end_line.saturating_sub(d.start_line) + 1);
+            if let Some(n) = self.by_kind.get_mut(&d.kind) {
+                *n += 1;
+            } else {
+                self.by_kind.insert(d.kind.clone(), 1);
+            }
+        }
     }
 }

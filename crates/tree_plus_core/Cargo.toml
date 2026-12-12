@@ -28,6 +28,10 @@ tree-sitter-c.workspace = true
 tree-sitter-cpp.workspace = true
 rusqlite = { workspace = true, optional = true }
 tree-sitter-go.workspace = true
+tree-sitter-java.workspace = true
+tree-sitter-kotlin-ng.workspace = true
+tree-sitter-swift.workspace = true
+tree-sitter-bash.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

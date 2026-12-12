@@ -27,6 +27,7 @@ fn in_v1_scope(path: &str) -> bool {
     }
     const V1_EXTS: &[&str] = &[
         ".py",
+        ".sh",
         ".pyi",
         ".sql",
         ".graphql",
@@ -34,6 +35,9 @@ fn in_v1_scope(path: &str) -> bool {
         ".lean",
         ".rs",
         ".go",
+        ".java",
+        ".kt",
+        ".swift",
         ".js",
         ".jsx",
         ".ts",
@@ -60,6 +64,15 @@ fn in_v1_scope(path: &str) -> bool {
     ];
     V1_EXTS.iter().any(|e| lower.ends_with(e))
 }
+
+// These reviewed Rust labels replace the legacy component list only for
+// files whose declarations changed. Keep the Python captures reproducible.
+static TIER1: std::sync::LazyLock<BTreeMap<String, Vec<String>>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(
+        &std::fs::read_to_string(repo_root().join("tests/golden/tier1.json")).unwrap(),
+    )
+    .unwrap()
+});
 
 /// Intentional differences from the legacy output, documented in
 /// docs/rust-port-differences.md. The expectations are adjusted precisely so
@@ -116,7 +129,10 @@ fn components_match_legacy_goldens() {
         if !in_v1_scope(&rel) {
             continue;
         }
-        let expected = apply_intentional_differences(&rel, expected);
+        let expected = TIER1
+            .get(&rel)
+            .cloned()
+            .unwrap_or_else(|| apply_intentional_differences(&rel, expected));
         let actual = extract_components(&root.join(&rel), false);
         checked += 1;
         if actual != expected {
@@ -149,6 +165,34 @@ fn components_match_legacy_goldens() {
 /// chdir is process-global; serialize the tree tests.
 static CWD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+// Test the changed file labels before projecting onto the historical
+// snapshot. This preserves byte-for-byte checks of every surrounding
+// folder, file, token count, marker, and untouched language. The current
+// Tier 1 rendering is also checked end-to-end by the CLI tests.
+fn check_tier1_and_project_legacy(node: &mut tree_plus_core::TreePlus) {
+    for child in &mut node.subtrees {
+        check_tier1_and_project_legacy(child);
+    }
+    let Some(path) = &node.path else { return };
+    let rel = path.replace('\\', "/");
+    let Some(labels) = TIER1.get(&rel) else {
+        return;
+    };
+    assert_eq!(&node.components, labels, "{rel}");
+    let path = repo_root()
+        .join("tests/golden/legacy/components")
+        .join(format!("{}.json", rel.replace('/', "__")));
+    let (_, legacy) = parse_golden(&path);
+    node.components = if [".sh", ".java", ".kt", ".swift"]
+        .iter()
+        .any(|ext| rel.ends_with(ext))
+    {
+        vec![]
+    } else {
+        apply_intentional_differences(&rel, legacy)
+    };
+}
+
 fn tree_parity(name: &str, seeds: &[&str]) {
     let root = repo_root();
     // trees_v1: legacy renders with non-v1 extractors stubbed (deferred
@@ -163,8 +207,14 @@ fn tree_parity(name: &str, seeds: &[&str]) {
     let original = std::env::current_dir().expect("cwd");
     std::env::set_current_dir(&root).expect("chdir to repo root");
     let seeds: Vec<String> = seeds.iter().map(|s| s.to_string()).collect();
-    let config = TreePlusConfig::default();
-    let tree = from_seeds(&seeds, &config);
+    // The legacy walker ignored package entry points. Native traversal is
+    // covered separately with a package that re-exports symbols.
+    let config = TreePlusConfig {
+        ignore: vec!["__init__.py".into()],
+        ..Default::default()
+    };
+    let mut tree = from_seeds(&seeds, &config);
+    check_tier1_and_project_legacy(&mut tree);
     let rendered = tree.into_str();
     std::env::set_current_dir(original).expect("chdir back");
     assert_eq!(

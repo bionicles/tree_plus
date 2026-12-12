@@ -18,7 +18,7 @@ pub use count::{count_tokens_lines, TokenLineCount, TokenizerName};
 pub use extract::extract_components;
 pub use ignore::DEFAULT_IGNORE;
 pub use model::{Category, TreePlus};
-pub use render::{render_to_string, DEFAULT_WIDTH};
+pub use render::{render_to, render_to_string, DEFAULT_WIDTH};
 pub use walk::from_seeds;
 
 impl TreePlus {

@@ -12,14 +12,16 @@ crates/tree_plus_core      # library
   src/count.rs             # wc-style token/line counting
   src/render.rs            # rich-Tree-compatible deterministic renderer
   src/extract/mod.rs       # dispatch (the legacy parse_file, renamed)
+  src/extract/outline.rs   # declaration records, filtering and text labels
+  src/extract/lean.rs      # Lean command and signature scanner
   src/extract/markers.rs   # TODO/BUG/NOTE markers
   src/extract/markdown.rs  # Markdown, RST, txt checkboxes
   src/extract/simple.rs    # .env, requirements, Makefile, Angular helpers
   src/extract/data.rs      # JSON family, JSONL, YAML, TOML, CSV, SQLite
-  src/extract/treesitter/  # Rust, Python, JS/TS, C/C++ extractors
+  src/extract/treesitter/  # Rust, Python, JS/TS, shell, Go, Java, Kotlin, Swift, C/C++
   tests/golden_parity.rs   # byte-level parity vs legacy Python goldens
   benches/tree_plus_bench.rs
-crates/tree_plus_cli       # clap binary named `tree_plus`
+crates/tree_plus_cli       # clap binaries `tprs` and `tree_plus`
 tests/golden/              # golden generator + legacy goldens
 ```
 
@@ -31,20 +33,20 @@ generically; it extracted displayable component labels. The Rust analog is
 
 ## Why Tree-sitter for the major languages
 
-Rust, Python, JavaScript/TypeScript, C and C++ use tree-sitter grammars:
+Rust, Python, JavaScript, TypeScript, shell, Go, Java, Kotlin and Swift share an iterative syntax
+walk in `treesitter/declarations.rs`. Each worker reuses its parser.
+Language handlers can emit several siblings from a single syntax node,
+including grouped field names and enum cases. The walker records parent indices in source order. Lean creates
+the same records directly, using the proof boundary for the signature and
+the full command for the range. C uses a separate iterative visitor over a reduced translation unit.
+Function bodies and initializer interiors are blanked with byte offsets
+and line breaks preserved. Unbalanced braces fall back to the full source.
+Simple register headers use a restricted directive scanner. C++ still emits labels directly.
 
-- real parsing handles strings, comments, and nesting that regexes cannot;
-- invalid syntax degrades to partial components (ERROR-node salvage) instead
-  of catastrophic behavior;
-- parsers are reused per thread (`thread_local` parser, immutable grammars).
-
-The formatters do **not** dump AST text. Each language has a formatter that
-emits source-text signature slices matching the legacy tree_plus style, with
-the legacy regex quirks reproduced deliberately where tests depend on them
-(e.g. Python `async def` is skipped, Rust `pub(crate)` items are skipped,
-C++ enum variants keep their trailing commas). Where the legacy regex
-produced demonstrably wrong output, the difference is documented in
-docs/rust-port-differences.md rather than replicated.
+The flat declaration list keeps deeply nested inputs safe to traverse and
+serialize. Visibility and trust filters remap parent indices before rendering.
+The CLI can serialize the records or aggregate statistics without rendering
+the text tree. Counts and parsing share file bytes for counted files.
 
 ## Why regex stays for the simple extractors
 
@@ -84,12 +86,19 @@ data with a native parser (serde_json, toml, serde_yaml, rusqlite).
   sorted with `sort::os_sort_key` before any parallel work, then files are
   processed with rayon (`into_par_iter`) and collected in order, so output
   is deterministic regardless of thread scheduling.
-- Ignores match any path component via fnmatch translation; glob filters are
-  amortized exactly like the legacy `AmortizedGlobs` (match set + ancestors).
+- Ignores apply below each seed. Glob filters track matches and their
+  ancestors. Directory symlinks are skipped during descent.
 - Binary detection reads at most 1 KiB; counting skips the legacy extension
   list; files above 1M tokens skip extraction.
 
 ## Rendering
+
+Text output uses `render_to` with a buffered writer. Traversal finishes
+before rendering to preserve sorted trees and directory counts. Text mode
+releases per-file declaration records once it has formatted the labels.
+Statistics mode aggregates per-file counts before discarding declarations.
+JSON keeps structured declarations. Library callers can request both
+representations and use `render_to_string` when a string is required.
 
 `render.rs` reimplements the small slice of `rich` the legacy output
 depends on: tree guides, multiline label continuation, cell-width-aware
@@ -100,14 +109,11 @@ capture width), the terminal width when interactive, and 128 under
 
 ## How to add a new language
 
-1. Add the extension to the dispatch in `extract/mod.rs` (order matters and
-   is tested; mirror the legacy dispatch position).
-2. Tree-sitter route: add the grammar crate, write a formatter in
-   `extract/treesitter/<lang>.rs` that emits signature slices, and recurse
-   into bodies for nested items.
-3. Regenerate goldens: `python tests/golden/generate_legacy_goldens.py`
-   (remove the language from `DEFERRED_PARSERS` in the generator so the v1
-   tree goldens include its components).
-4. The fixture parity test picks the extension up via `in_v1_scope` in
-   `crates/tree_plus_core/tests/golden_parity.rs`; add it there.
-5. Add unit tests for the formatter and at least one pathological input.
+1. Route the extension in `extract/treesitter/declarations.rs` for a new
+   grammar or `extract/mod.rs` for another source format.
+2. Extract names, visibility, trust markers and signature boundaries from
+   syntax. Keep the complete item range, including its body.
+3. Pin a representative fixture, a misleading string or comment, a
+   malformed input and a large input. Check CLI output and JSON separately.
+4. Compare declaration identities and ranges with a compiler or another
+   parser. Record discrepancies and coverage limits in the language plan.

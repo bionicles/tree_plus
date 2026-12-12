@@ -35,11 +35,10 @@ static METHOD_PREFIX_RE: LazyLock<Regex> =
 pub fn extract(content: &str, ext: &str) -> ExtractResult {
     let use_cpp =
         matches!(ext, ".cpp" | ".cc" | ".cu" | ".cuh" | ".hpp") || looks_like_cpp(content);
-    let language: tree_sitter::Language = if use_cpp {
-        tree_sitter_cpp::LANGUAGE.into()
-    } else {
-        tree_sitter_c::LANGUAGE.into()
-    };
+    if !use_cpp {
+        return Ok(super::c::extract(content, false)?.labels(Default::default(), true));
+    }
+    let language: tree_sitter::Language = tree_sitter_cpp::LANGUAGE.into();
     let tree = parse(content, &language)?;
     let mut extractor = CExtractor {
         content,
@@ -51,11 +50,11 @@ pub fn extract(content: &str, ext: &str) -> ExtractResult {
 }
 
 /// Cheap heuristic so C++ headers using .h still parse with the C++ grammar.
-fn looks_like_cpp(content: &str) -> bool {
-    content.contains("class ")
-        || content.contains("namespace ")
-        || content.contains("template")
-        || content.contains("::")
+pub(crate) fn looks_like_cpp(content: &str) -> bool {
+    static CPP: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^[ \t]*(?:(?:inline[ \t]+)?namespace[ \t]*[\w:]*[ \t]*\{|class[ \t]+\w+[ \t]*(?:[:{;]|$)|template\s*<|(?:public|protected|private)\s*:|using\s+namespace\s+)"#).unwrap()
+    });
+    CPP.is_match(content)
 }
 
 struct CExtractor<'a> {
@@ -592,8 +591,8 @@ mod tests {
             extract(content, ".c").unwrap(),
             vec![
                 "struct Point",
-                "    int x;",
-                "    int y;",
+                "  int x",
+                "  int y",
                 "struct Point getOrigin()"
             ]
         );
@@ -604,7 +603,7 @@ mod tests {
         let content = "typedef struct {\n    char name[50];\n} Person;\n";
         assert_eq!(
             extract(content, ".c").unwrap(),
-            vec!["typedef struct", "    char name[50];", "} Person;"]
+            vec!["typedef struct … Person", "  char name[50]"]
         );
     }
 
@@ -629,7 +628,7 @@ mod tests {
         let content = "enum days {\n  SUN,\n  MON,\n  SAT\n};\n";
         assert_eq!(
             extract(content, ".c").unwrap(),
-            vec!["enum days", "  SUN,", "  MON,", "  SAT"]
+            vec!["enum days", "  SUN", "  MON", "  SAT"]
         );
     }
 }

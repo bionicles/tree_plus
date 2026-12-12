@@ -31,7 +31,52 @@ hyperfine './target/release/tree_plus /path/to/repo > /dev/null' \
           'python tree_plus_cli.py /path/to/repo > /dev/null'
 ```
 
-## Linux kernel (torvalds/linux @ ~6.15, 101,136 files, 44.77M lines)
+## Linux v6.15 C outlines
+
+Tested on the Linux v6.15 tag at `0ff41df1cb26`. The previous executable
+was the locally installed Tier 1 release build. Both builds scanned the same
+checkout with warm caches and piped stdout to `wc -lc`. These are single
+local runs including traversal, extraction, wrapping and output. The default
+worker cap increased from 8 to 16 on this 28-thread machine.
+
+| Mode | Wall seconds | Peak RSS MiB | Output lines |
+|---|---:|---:|---:|
+| Previous full tree | 30.43 | 1,329 | 7,930,474 |
+| New full tree | 7.90 | 745 | 8,868,787 |
+| New `--no-macros --names -n` | 5.84 | 430 | 2,651,798 |
+| New `--stats` | 4.87 | 335 | 4 |
+
+The new full tree includes more declarations. It omits spurious control
+flow and adds prototypes and Linux syscall signatures. The renderer writes
+rows directly to a buffered sink after traversal. It no longer allocates the
+whole rendered string. Statistics mode can discard declarations after each
+file. Plain text still retains labels until rendering, and JSON retains
+full records. The existing one-million-token per-file cutoff still applies.
+
+For the optional differential check, point `TREE_PLUS_KERNEL` at the
+checkout. It compares function and syscall names and inclusive line ranges
+in the `kernel/` subtree using the C grammar with and without preprocessing.
+
+```sh
+L="$HOME/hax/externals/linux"
+TREE_PLUS_KERNEL="$L" cargo test -p tree_plus_core --lib kernel_comparison -- --ignored --nocapture
+cargo build --release --locked --bin tprs
+/usr/bin/time -f '%e %M' target/release/tprs "$L" | wc -lc
+/usr/bin/time -f '%e %M' target/release/tprs --no-macros --names -n "$L" | wc -lc
+/usr/bin/time -f '%e %M' target/release/tprs --stats "$L"
+```
+
+Across 566 files, every clean full parse matched. The full parser identified
+18,052 records overall. On files where it recovered from syntax errors, 25
+records appeared only in the full parse and 176 only in the optimized one.
+A corrected range counts in both directions. For example, the full parser
+ended `attach_global_ctx_data` at an inner brace on line 5270 of
+`kernel/events/core.c`. The optimized range reaches the outer closing
+brace at 5284. Both paths use Tree-sitter, so agreement cannot establish
+compiler-level coverage. Linux macros and conditional compilation can
+still obscure declarations.
+
+## Historical Linux kernel run (torvalds/linux @ ~6.15, 101,136 files, 44.77M lines)
 
 Single runs (`/usr/bin/time -v`), page cache warm:
 
