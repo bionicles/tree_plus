@@ -51,9 +51,9 @@ jobs:
       run: |
         cd tests/dot_dot/nested_dir && pytest -k test_tree_plus_dotdot -vv && cd ../../..
 
-  # CD 
+  # Python releases are paused, including version and README writebacks.
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: ${{ false }}
     needs: test
     runs-on: ubuntu-latest
     environment: cicd
