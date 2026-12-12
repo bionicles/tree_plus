@@ -56,6 +56,22 @@ fn prune(tree: &mut TreePlus, query: bool) -> bool {
                     .is_some_and(|o| !o.declarations.is_empty())))
 }
 
+/// Git for Windows and Rust can spell the same path with different drive
+/// casing, separators, short names and verbatim prefixes. Use a single
+/// filesystem identity on both sides. Avoid per-entry realpath on Linux.
+pub fn changed_key(path: &Path) -> std::io::Result<PathBuf> {
+    if cfg!(windows)
+        || cfg!(target_os = "macos")
+        || path
+            .components()
+            .any(|p| p == std::path::Component::ParentDir)
+    {
+        path.canonicalize()
+    } else {
+        std::path::absolute(path)
+    }
+}
+
 fn selected(p: &Path, config: &TreePlusConfig) -> bool {
     if let Some(cache) = &config.cache {
         if p.file_name() == cache.directory().file_name()
@@ -64,14 +80,10 @@ fn selected(p: &Path, config: &TreePlusConfig) -> bool {
             return false;
         }
     }
-    config.changed.as_ref().is_none_or(|set| {
-        let path = if p.components().any(|c| c == std::path::Component::ParentDir) {
-            p.canonicalize()
-        } else {
-            std::path::absolute(p)
-        };
-        path.is_ok_and(|p| set.contains(&p))
-    })
+    config
+        .changed
+        .as_ref()
+        .is_none_or(|set| !p.is_symlink() && changed_key(p).is_ok_and(|key| set.contains(&key)))
 }
 
 fn from_seeds_inner(seeds: &[String], config: &TreePlusConfig) -> TreePlus {

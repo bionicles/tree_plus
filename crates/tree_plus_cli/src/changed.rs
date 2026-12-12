@@ -48,7 +48,8 @@ pub fn files(seeds: &[String]) -> io::Result<HashSet<PathBuf>> {
     let mut changed = HashSet::new();
     for dir in dirs {
         let root = git(&dir, &["rev-parse", "--show-toplevel"])?;
-        let root = path(root.strip_suffix(b"\n").unwrap_or(&root));
+        let bytes = root.strip_suffix(b"\n").unwrap_or(&root);
+        let root = path(bytes.strip_suffix(b"\r").unwrap_or(bytes));
         if !roots.insert(root.clone()) {
             continue;
         }
@@ -66,7 +67,8 @@ pub fn files(seeds: &[String]) -> io::Result<HashSet<PathBuf>> {
         for record in entries.split(|b| *b == 0).filter(|s| s.len() > 3) {
             let file = root.join(path(&record[3..]));
             if file.is_file() && !file.is_symlink() {
-                for p in file.ancestors() {
+                let key = tree_plus_core::walk::changed_key(&file)?;
+                for p in key.ancestors() {
                     if !changed.insert(p.to_owned()) {
                         break;
                     }
