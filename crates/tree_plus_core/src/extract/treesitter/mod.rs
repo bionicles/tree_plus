@@ -1,13 +1,15 @@
-//! Tree-sitter based extractors for the big version-1 languages:
-//! Rust, Python, JavaScript/TypeScript, C and C++.
-//!
-//! Formatters emit source-text signature slices so output matches the legacy
-//! regex-based components; golden parity tests in tests/ enforce this.
+//! Reusable thread-local parsers and syntax-driven declaration extraction.
 
+pub mod c;
 pub mod c_cpp;
+pub mod declarations;
 pub mod go;
+mod java;
+mod kotlin;
 pub mod python;
 pub mod rust;
+pub mod shell;
+mod swift;
 pub mod typescript;
 
 use std::cell::RefCell;

@@ -1,394 +1,268 @@
-//! JavaScript/TypeScript component extraction (tree-sitter).
-//!
-//! Emits source-text signature slices in legacy `parse_ts` style:
-//! - classes/interfaces with their heritage clauses;
-//! - methods and constructors (signature only, original indentation);
-//! - function declarations and expressions (signature only);
-//! - arrow functions bound to variables or object members, ending at `=>`;
-//! - `const name = {` "object scope" lines when the object holds functions;
-//! - `type Name` aliases.
-//!
-//! Known intentional differences from the legacy regex (documented in
-//! docs/rust-port-differences.md): regex noise like bare call statements
-//! (`super(...)`, `innerFunction("inner")`) and string literals containing
-//! the word "function" are no longer emitted.
-
-use std::sync::LazyLock;
-
-use regex::Regex;
+//! TypeScript, TSX, JavaScript and JSX declarations.
+use super::declarations::{before_value, child, field, header, make, text, wrapper, Exports};
+use super::{
+    declarations::{self, Language},
+    ExtractResult,
+};
+use crate::extract::outline::Declaration;
 use tree_sitter::Node;
 
-use super::rust::strip_c_comments;
-use super::{parse, ExtractResult};
-
-/// Legacy `parse_ts` function preamble: what may precede the `function`
-/// keyword on its line for the match to fire.
-static FN_PREAMBLE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"^ *(export (default )?)?(\(|(const|var|let) \w+ = |return |\w+: )?(async )? ?(\w+\()?$",
-    )
-    .unwrap()
-});
-
-/// Legacy jsdoc line patterns (applied to a `/** ... */` comment preceding a
-/// component; tagged lines keep matching, untagged only before any tag).
-static JSDOC_TAGGED_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?m)^ +\* +@(category|typedefn|sig|param|returns?)( \{\{?[\s\S]*?\}?\})?.*")
-        .unwrap()
-});
-static JSDOC_UNTAGGED_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?m)^ \* \w+.*").unwrap());
-
-/// Extract JS/TS components.
 pub fn extract(content: &str, tsx: bool) -> ExtractResult {
-    let language = if tsx {
-        tree_sitter_typescript::LANGUAGE_TSX
-    } else {
-        tree_sitter_typescript::LANGUAGE_TYPESCRIPT
-    };
-    let tree = parse(content, &language.into())?;
-    let mut extractor = TsExtractor {
+    Ok(declarations::extract(
+        if tsx {
+            Language::Tsx
+        } else {
+            Language::TypeScript
+        },
         content,
-        components: Vec::new(),
-    };
-    extractor.run(tree.root_node());
-    Ok(extractor.components)
+    )?
+    .labels(Default::default(), true))
 }
 
-struct TsExtractor<'a> {
-    content: &'a str,
-    components: Vec<String>,
-}
-
-/// Push `node`'s named children so they pop in source order.
-fn push_children_rev<'t>(node: Node<'t>, stack: &mut Vec<Node<'t>>) {
-    let mut cursor = node.walk();
-    let children: Vec<Node<'t>> = node.named_children(&mut cursor).collect();
-    stack.extend(children.into_iter().rev());
-}
-
-fn line_start(content: &str, byte: usize) -> usize {
-    content[..byte].rfind('\n').map(|i| i + 1).unwrap_or(0)
-}
-
-impl<'a> TsExtractor<'a> {
-    /// Legacy jsdoc carry: a `/** ... */` comment directly above a component
-    /// contributes its tagged (and leading untagged) lines.
-    fn jsdoc_prefix(&self, slice_start: usize) -> Option<String> {
-        let before = self.content[..slice_start].trim_end();
-        if !before.ends_with("*/") {
+/// Recognize component wrappers without treating every callback passed to
+/// a function (map, filter, tests, timers) as a declaration.
+fn wrapped_component<'a>(mut value: Node<'a>, source: &str) -> Option<Node<'a>> {
+    while value.kind() == "call_expression" {
+        if !matches!(
+            field(value, "function", source)?.rsplit('.').next()?,
+            "memo" | "forwardRef"
+        ) {
             return None;
         }
-        let open = before.rfind("/**")?;
-        let comment = &before[open..];
-        let mut lines: Vec<&str> = Vec::new();
-        let mut seen_tagged = false;
-        let mut pos = 0;
-        while pos < comment.len() {
-            let tagged = JSDOC_TAGGED_RE.find_at(comment, pos);
-            let untagged = JSDOC_UNTAGGED_RE.find_at(comment, pos);
-            let pick = match (tagged, untagged) {
-                (Some(t), Some(u)) => {
-                    if t.start() <= u.start() {
-                        (t, true)
-                    } else {
-                        (u, false)
-                    }
-                }
-                (Some(t), None) => (t, true),
-                (None, Some(u)) => (u, false),
-                (None, None) => break,
-            };
-            let (m, is_tagged) = pick;
-            if is_tagged {
-                seen_tagged = true;
-                lines.push(m.as_str());
-            } else if !seen_tagged {
-                lines.push(m.as_str());
-            }
-            pos = m.end().max(pos + 1);
-        }
-        if lines.is_empty() {
-            return None;
-        }
-        Some(format!("/**\n{}\n */\n", lines.join("\n")))
+        value = value.child_by_field_name("arguments")?.named_child(0)?;
     }
+    matches!(value.kind(), "arrow_function" | "function_expression").then_some(value)
+}
 
-    fn push_with_jsdoc(&mut self, slice_start: usize, component: String) {
-        match self.jsdoc_prefix(slice_start) {
-            Some(prefix) => self.components.push(format!("{prefix}{component}")),
-            None => self.components.push(component),
+pub(super) fn declaration(
+    n: Node,
+    s: &str,
+    owner: Option<&Declaration>,
+    exports: &Exports,
+) -> Option<Declaration> {
+    if let Some(owner) = owner.filter(|p| p.kind == "enum") {
+        if matches!(
+            n.kind(),
+            "property_identifier" | "enum_assignment" | "string"
+        ) && n.parent()?.kind() == "enum_body"
+        {
+            let name = field(n, "name", s).unwrap_or_else(|| text(n, s));
+            return Some(make(n, "variant", name, before_value(n, s), owner.public));
         }
     }
-
-    fn slice(&self, from: usize, to: usize) -> String {
-        // legacy parse_ts ran on comment-stripped content
-        strip_c_comments(&self.content[from..to])
-            .trim_end()
-            .to_string()
+    // Parent lookup in tree-sitter can cost O(depth). Avoid doing it for
+    // expression subtrees, particularly large nested arrays and JSX.
+    if !matches!(
+        n.kind(),
+        "function_declaration"
+            | "generator_function_declaration"
+            | "function_signature"
+            | "abstract_class_declaration"
+            | "class_declaration"
+            | "class"
+            | "function_expression"
+            | "generator_function"
+            | "arrow_function"
+            | "interface_declaration"
+            | "enum_declaration"
+            | "type_alias_declaration"
+            | "internal_module"
+            | "module"
+            | "method_definition"
+            | "abstract_method_signature"
+            | "method_signature"
+            | "property_signature"
+            | "call_signature"
+            | "construct_signature"
+            | "export_statement"
+            | "assignment_expression"
+            | "variable_declarator"
+            | "public_field_definition"
+            | "field_definition"
+            | "pair"
+    ) {
+        return None;
     }
-
-    /// Depth-first via an explicit stack: AST depth is input-controlled
-    /// (deeply nested expressions), and extraction runs on small
-    /// worker-thread stacks.
-    fn run(&mut self, root: Node<'a>) {
-        let mut stack = vec![root];
-        while let Some(node) = stack.pop() {
-            self.visit(node, &mut stack);
+    if n.kind() == "export_statement" {
+        if let Some(call) = n
+            .child_by_field_name("value")
+            .filter(|v| v.kind() == "call_expression")
+        {
+            if let Some(component) = wrapped_component(call, s) {
+                let name = field(component, "name", s).unwrap_or("default");
+                return Some(make(
+                    n,
+                    "component",
+                    name,
+                    header(n, s, component.child_by_field_name("body")),
+                    true,
+                ));
+            }
+            return Some(make(n, "export", "default", "export default".into(), true));
         }
     }
-
-    fn visit(&mut self, node: Node<'a>, stack: &mut Vec<Node<'a>>) {
-        match node.kind() {
-            "class_declaration" | "abstract_class_declaration" => {
-                self.emit_class_like(node);
-                if let Some(body) = node.child_by_field_name("body") {
-                    stack.push(body);
-                }
+    let binding = n.kind() == "variable_declarator";
+    let base = if binding { n.parent()? } else { n };
+    let ambient = wrapper(base, "ambient_declaration");
+    let outer = wrapper(ambient, "export_statement");
+    let mut exported = outer.kind() == "export_statement"
+        || (!exports.module && ambient.kind() == "ambient_declaration");
+    let body = n.child_by_field_name("body");
+    let mut name = field(n, "name", s).or_else(|| field(n, "property", s));
+    let mut signature = None;
+    let mut range = outer;
+    let kind = match n.kind() {
+        "function_declaration" | "generator_function_declaration" | "function_signature" => {
+            "function"
+        }
+        "abstract_class_declaration" | "class_declaration" => "class",
+        "class" | "function_expression" | "generator_function" | "arrow_function" if exported => {
+            name = Some("default");
+            if n.kind() == "class" {
+                "class"
+            } else {
+                "function"
             }
-            "interface_declaration" => {
-                self.emit_class_like(node);
-            }
-            "type_alias_declaration" => {
-                if let Some(name) = node.child_by_field_name("name") {
-                    let mut label = format!("type {}", &self.content[name.byte_range()]);
-                    if let Some(tp) = node.child_by_field_name("type_parameters") {
-                        label.push_str(&self.content[tp.byte_range()]);
-                    }
-                    self.components.push(label);
-                }
-            }
-            "function_declaration" | "generator_function_declaration" => {
-                self.emit_function(node);
-                if let Some(body) = node.child_by_field_name("body") {
-                    stack.push(body);
-                }
-            }
-            "function_expression" | "generator_function" => {
-                if self.function_expression_context(node) {
-                    self.emit_function(node);
-                }
-                if let Some(body) = node.child_by_field_name("body") {
-                    stack.push(body);
-                }
-            }
-            "method_definition" | "method_signature" | "abstract_method_signature" => {
-                self.emit_signature_to_params_or_return(node);
-                if let Some(body) = node.child_by_field_name("body") {
-                    stack.push(body);
-                }
-            }
-            "arrow_function" => {
-                if self.arrow_context(node) {
-                    self.emit_arrow(node);
-                }
-                if let Some(body) = node.child_by_field_name("body") {
-                    stack.push(body);
-                }
-            }
-            "expression_statement" => {
-                // legacy "method" noise: indented bare calls like `super(x)`
-                if let Some(call) = node
-                    .named_child(0)
-                    .filter(|c| matches!(c.kind(), "call_expression"))
+        }
+        "interface_declaration" => "interface",
+        "enum_declaration" => "enum",
+        "type_alias_declaration" => "type",
+        "internal_module" | "module" => "namespace",
+        "method_definition" | "abstract_method_signature" | "method_signature" => "method",
+        "property_signature" if owner.is_some() => "property",
+        "call_signature" | "construct_signature" if owner.is_some() => {
+            name = Some(if n.kind() == "call_signature" {
+                "call"
+            } else {
+                "new"
+            });
+            "signature"
+        }
+        "export_statement"
+            if n.child_by_field_name("value")
+                .is_some_and(|v| v.kind() == "object") =>
+        {
+            name = Some("default");
+            signature = Some("export default".into());
+            "object"
+        }
+        "export_statement"
+            if n.child_by_field_name("declaration").is_none()
+                && n.child_by_field_name("value")
+                    .is_none_or(|v| matches!(v.kind(), "identifier" | "member_expression")) =>
+        {
+            name = Some(
+                text(n, s)
+                    .trim_start_matches("export ")
+                    .trim_end_matches(';'),
+            );
+            "export"
+        }
+        "assignment_expression"
+        | "variable_declarator"
+        | "public_field_definition"
+        | "field_definition"
+        | "pair" => {
+            let assignment = n.kind() == "assignment_expression";
+            if assignment {
+                let left = field(n, "left", s)?;
+                if !(left == "module.exports"
+                    || left.starts_with("module.exports.")
+                    || left.starts_with("exports."))
                 {
-                    self.maybe_emit_bare_call(node, call);
+                    return None;
                 }
-                push_children_rev(node, stack);
+                exported = true;
+                name = Some(left);
             }
-            "variable_declarator" => {
-                // object scope: `const name = {` when the object holds functions
-                if let Some(value) = node.child_by_field_name("value") {
-                    if value.kind() == "object" && object_holds_functions(value) {
-                        let start = line_start(self.content, node.start_byte());
-                        // slice through the object's opening brace
-                        let brace = value.start_byte();
-                        self.components
-                            .push(self.content[start..=brace].trim_end().to_string());
+            if n.kind() == "pair" {
+                name = field(n, "key", s);
+            }
+            let value = n.child_by_field_name(if assignment { "right" } else { "value" });
+            let start = if binding { n } else { outer };
+            let component = value
+                .filter(|v| v.kind() == "call_expression")
+                .and_then(|v| wrapped_component(v, s));
+            let mut sig = if let Some(inner) = component {
+                header(start, s, inner.child_by_field_name("body"))
+            } else {
+                before_value(start, s)
+            };
+            if binding {
+                let prefix = &s[outer.start_byte()..base.named_child(0)?.start_byte()];
+                sig = format!("{prefix}{sig}");
+                range = n;
+            }
+            let kind = match value.map(|v| v.kind()) {
+                _ if component.is_some() => "component",
+                Some("arrow_function" | "function_expression" | "generator_function" | "class") => {
+                    let v = value?;
+                    sig = header(start, s, v.child_by_field_name("body"));
+                    if binding {
+                        sig = format!(
+                            "{}{sig}",
+                            &s[outer.start_byte()..base.named_child(0)?.start_byte()]
+                        );
                     }
-                    stack.push(value);
+                    if v.kind() == "class" {
+                        "class"
+                    } else {
+                        "function"
+                    }
                 }
-            }
-            _ => {
-                push_children_rev(node, stack);
-            }
-        }
-    }
-
-    /// class/interface: line start through heritage (extends/implements).
-    fn emit_class_like(&mut self, node: Node<'a>) {
-        let Some(name) = node.child_by_field_name("name") else {
-            return;
-        };
-        let mut end = name.end_byte();
-        if let Some(tp) = node.child_by_field_name("type_parameters") {
-            end = end.max(tp.end_byte());
-        }
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            if matches!(
-                child.kind(),
-                "class_heritage" | "extends_clause" | "implements_clause" | "extends_type_clause"
-            ) {
-                end = end.max(child.end_byte());
-            }
-        }
-        let start = line_start(self.content, outer_start(node));
-        self.components.push(self.slice(start, end));
-    }
-
-    /// Functions: line start through return type or params; legacy stripped
-    /// leading `(` from IIFE matches.
-    fn emit_function(&mut self, node: Node<'a>) {
-        let Some(params) = node.child_by_field_name("parameters") else {
-            return;
-        };
-        let end = node
-            .child_by_field_name("return_type")
-            .map(|r| {
-                // legacy return-type capture was lazy and stopped before " {"
-                let text = &self.content[r.byte_range()];
-                match text.find(" {") {
-                    Some(i) => r.start_byte() + i,
-                    None => r.end_byte(),
+                Some("object") if n.kind() != "pair" && (!binding || owner.is_none()) => "object",
+                _ if n.kind() == "pair" => return None,
+                _ if binding && owner.is_some_and(|p| p.kind != "namespace") => return None,
+                _ if binding
+                    && owner.is_none()
+                    && !matches!(
+                        outer.parent()?.kind(),
+                        "program" | "module" | "internal_module"
+                    ) =>
+                {
+                    return None
                 }
-            })
-            .unwrap_or_else(|| params.end_byte());
-        let start = line_start(self.content, outer_start(node));
-        let text = self.slice(start, end);
-        self.push_with_jsdoc(start, text.trim_start_matches('(').to_string());
-    }
-
-    /// Methods/constructors: indentation + signature through return type.
-    fn emit_signature_to_params_or_return(&mut self, node: Node<'a>) {
-        let Some(params) = node.child_by_field_name("parameters") else {
-            return;
-        };
-        let end = node
-            .child_by_field_name("return_type")
-            .map(|r| r.end_byte())
-            .unwrap_or_else(|| params.end_byte());
-        let start = line_start(self.content, node.start_byte());
-        self.components.push(self.slice(start, end));
-    }
-
-    /// Legacy method-pattern noise: an indented statement `name(args);` (or
-    /// `super(args);`) matched the method signature regex and was emitted.
-    fn maybe_emit_bare_call(&mut self, stmt: Node<'a>, call: Node<'a>) {
-        let Some(callee) = call.child_by_field_name("function") else {
-            return;
-        };
-        if !matches!(callee.kind(), "identifier" | "super") {
-            return;
+                _ if binding => field(base, "kind", s).unwrap_or("var"),
+                _ if assignment => "export",
+                _ => "field",
+            };
+            signature = Some(sig);
+            kind
         }
-        let Some(args) = call.child_by_field_name("arguments") else {
-            return;
-        };
-        // `\w+\(...` -- no gap between callee and args, single-line args
-        if args.start_byte() != callee.end_byte() {
-            return;
-        }
-        if self.content[args.byte_range()].contains('\n') {
-            return;
-        }
-        // must start an indented line
-        let start = line_start(self.content, stmt.start_byte());
-        let indent = &self.content[start..callee.start_byte()];
-        if indent.is_empty() || !indent.chars().all(|c| c == ' ' || c == '\t') {
-            return;
-        }
-        // fin: `;` or ` {` after the call (legacy pattern requirement)
-        let after = &self.content[call.end_byte()..];
-        if !(after.starts_with(';') || after.starts_with(" {")) {
-            return;
-        }
-        self.components.push(self.slice(start, call.end_byte()));
+        _ => return None,
+    };
+    let name = name.unwrap_or("default");
+    let private = name.starts_with('#')
+        || child(n, "accessibility_modifier")
+            .is_some_and(|m| matches!(text(m, s), "private" | "protected"));
+    let exported = exported || exports.names.contains(name);
+    let public = !private
+        && owner.map_or(exported, |p| {
+            p.public
+                && matches!(
+                    p.kind.as_str(),
+                    "class" | "interface" | "type" | "object" | "enum" | "namespace"
+                )
+        });
+    let mut sig = signature.unwrap_or_else(|| header(outer, s, body));
+    let mut d = make(range, kind, name, String::new(), public);
+    if binding && base.named_child(0) == Some(n) {
+        d.start_line = outer.start_position().row + 1;
     }
-
-    /// Arrows: line start through the `=>` token.
-    fn emit_arrow(&mut self, node: Node<'a>) {
-        let mut arrow_end = None;
-        let mut cursor = node.walk();
-        for child in node.children(&mut cursor) {
-            if child.kind() == "=>" {
-                arrow_end = Some(child.end_byte());
-                break;
-            }
+    if kind == "method" {
+        let mut first = n;
+        while let Some(prev) = first
+            .prev_named_sibling()
+            .filter(|x| x.kind() == "decorator")
+        {
+            first = prev;
         }
-        let Some(end) = arrow_end else { return };
-        let start = line_start(self.content, outer_start(node));
-        let text = self.slice(start, end);
-        self.push_with_jsdoc(start, text);
+        d.start_line = first.start_position().row + 1;
+        sig.insert_str(0, &s[first.start_byte()..n.start_byte()]);
     }
-
-    /// Legacy gate for function expressions: the text before the `function`
-    /// keyword on its line had to match the legacy preamble pattern
-    /// (optional export/assignment/return/key, optional `name(` wrapper).
-    fn function_expression_context(&self, node: Node<'a>) -> bool {
-        let fn_kw = node.start_byte();
-        let start = line_start(self.content, fn_kw);
-        let prefix = &self.content[start..fn_kw];
-        FN_PREAMBLE_RE.is_match(prefix)
-    }
-
-    fn arrow_context(&self, node: Node<'a>) -> bool {
-        let Some(parent) = node.parent() else {
-            return false;
-        };
-        matches!(
-            parent.kind(),
-            "variable_declarator" | "pair" | "assignment_expression"
-        )
-    }
+    d.signature = sig;
+    Some(d)
 }
-
-/// Start byte including an `export ...` wrapper, but excluding decorators
-/// (the legacy extractor never captured them).
-fn outer_start(node: Node<'_>) -> usize {
-    // skip the node's own leading decorators
-    let mut start = node.start_byte();
-    let mut cursor = node.walk();
-    for child in node.children(&mut cursor) {
-        if child.kind() != "decorator" {
-            start = child.start_byte();
-            break;
-        }
-    }
-    if let Some(parent) = node.parent() {
-        if parent.kind() == "export_statement" {
-            // anchor on the `export` keyword itself, past any decorators
-            let mut pcursor = parent.walk();
-            for child in parent.children(&mut pcursor) {
-                if child.kind() == "export" {
-                    return child.start_byte();
-                }
-            }
-        }
-    }
-    start
-}
-
-/// Whether an object literal directly contains function/arrow members.
-fn object_holds_functions(object: Node<'_>) -> bool {
-    let mut cursor = object.walk();
-    for pair in object.named_children(&mut cursor) {
-        if pair.kind() == "pair" {
-            if let Some(value) = pair.child_by_field_name("value") {
-                if matches!(
-                    value.kind(),
-                    "function_expression" | "arrow_function" | "generator_function"
-                ) {
-                    return true;
-                }
-            }
-        }
-        if pair.kind() == "method_definition" {
-            return true;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -425,7 +299,7 @@ mod tests {
             "const myObject = {\n  myMethod: function (stuff) {\n    return stuff;\n  },\n};\n";
         assert_eq!(
             extract(content, false).unwrap(),
-            vec!["const myObject = {", "  myMethod: function (stuff)"]
+            vec!["const myObject", "  myMethod: function (stuff)"]
         );
     }
 }

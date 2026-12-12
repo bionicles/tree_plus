@@ -1,0 +1,142 @@
+📁 tier1 (1 folder, 16 files)
+├── 📄 __init__.py (11 tokens, 2 lines)
+│   ├── :L1 export Reader
+│   └── :L2 metadata __all__
+├── 📄 api.d.ts (66 tokens, 8 lines)
+│   ├── :L1-4 interface Store
+│   ├──   :L2 property value
+│   ├──   :L3 method get
+│   ├── :L5 function parse
+│   ├── :L6 function parse
+│   ├── :L7 type Id
+│   └── :L8 const internal
+├── 📄 api.py (103 tokens, 13 lines)
+│   ├── :L2 type Entries
+│   ├── :L3-11 class Reader
+│   ├──   :L4 field size
+│   ├──   :L5-10 def read
+│   ├──     :L7-8 def clean
+│   ├──   :L11 def _internal
+│   └── :L12 def last
+├── 📄 Cache.swift (93 tokens, 17 lines)
+│   ├── :L1-5 protocol Reader
+│   ├──   :L2 associatedtype Item
+│   ├──   :L3 property size
+│   ├──   :L4 func read
+│   ├── :L6-11 actor Cache
+│   ├──   :L7 property size
+│   ├──   :L8 func hidden
+│   ├──   :L9 property hits
+│   ├──   :L9 property misses
+│   ├──   :L10 init
+│   ├── :L12-14 extension Cache
+│   ├──   :L13 func clear
+│   ├── :L15-17 enum ResultCode
+│   ├──   :L16 case ok
+│   └──   :L16 case failed
+├── 📄 Entry.java (81 tokens, 10 lines)
+│   ├── :L1-10 record Entry
+│   ├──   :L2 constructor Entry
+│   ├──   :L3-6 interface Reader
+│   ├──     :L4 method read
+│   ├──     :L5 method hidden
+│   ├──   :L7 field A
+│   ├──   :L7 field B
+│   ├──   :L8 enum Local
+│   ├──     :L8 case ONE
+│   ├──     :L8 case TWO
+│   └──   :L9 method get
+├── 📄 exports.mjs (34 tokens, 6 lines)
+│   ├── :L1 function send
+│   ├── :L2 const hidden
+│   ├── :L3 export { send as post }
+│   ├── :L4-6 object default
+│   └──   :L5 method receive
+├── 📄 exports.pyi (44 tokens, 6 lines)
+│   ├── :L1 metadata __all__
+│   ├── :L2 def _listed
+│   ├── :L3 def unlisted
+│   ├── :L4-6 class Service
+│   ├──   :L5 def __init__
+│   └──   :L6 def _internal
+├── 📄 items.rs (129 tokens, 20 lines)
+│   ├── :L2-5 trait Decode
+│   ├──   :L3 type Error
+│   ├──   :L4 fn read
+│   ├── :L6 enum State
+│   ├──   :L6 variant Ready
+│   ├──   :L6 variant Wait
+│   ├──     :L6 field reason
+│   ├──   :L6 variant Done
+│   ├── :L7 struct Cache
+│   ├──   :L7 field value
+│   ├──   :L7 field hidden
+│   ├── :L8-13 impl Cache<T>
+│   ├──   :L9-11 fn fetch
+│   ├──   :L12 fn internal
+│   ├── :L15 macro café
+│   ├── :L16 [unsafe] fn raw
+│   ├── :L17-20 mod nested
+│   ├──   :L18 const LIMIT
+│   └──   :L19 fn helper
+├── 📄 lib.cjs (47 tokens, 6 lines)
+│   ├── :L1 const ignored
+│   ├── :L2-5 function exports.load
+│   ├──   :L3 function normalize
+│   └── :L6 function module.exports.run
+├── 📄 report.kts (20 tokens, 4 lines)
+│   ├── :L2 property version
+│   └── :L3 fun report
+├── 📄 run (18 tokens, 3 lines)
+│   └── :L2 function launch
+├── 📄 store.go (72 tokens, 19 lines)
+│   ├── :L4-7 type Store
+│   ├──   :L5 field Key
+│   ├──   :L5 field Value
+│   ├──   :L6 field hidden
+│   ├── :L8 type Reader
+│   ├──   :L8 method Read
+│   ├── :L9 type Alias
+│   ├── :L13 const A
+│   ├── :L13 const B
+│   ├── :L16 method Get
+│   └── :L17 func hidden
+├── 📄 Store.kt (60 tokens, 9 lines)
+│   ├── :L1-6 class Store
+│   ├──   :L1 property key
+│   ├──   :L1 property hidden
+│   ├──   :L2-4 object Companion
+│   ├──     :L3 property LIMIT
+│   ├──   :L5 fun load
+│   ├── :L7 fun hidden
+│   ├── :L8 fun trimKey
+│   └── :L9 typealias Key
+├── 📄 tools.sh (59 tokens, 17 lines)
+│   ├── :L2 export REGION
+│   ├── :L3 alias again
+│   ├── :L4-8 function build
+│   ├── :L9 function _internal
+│   ├── :L10-12 function main
+│   ├── :L13 entry main
+│   ├── :L14-16 function isolated
+│   └── :L17 source ./lib.sh
+├── 📄 view.tsx (89 tokens, 13 lines)
+│   ├── :L1 type Props
+│   ├──   :L1 property title
+│   ├── :L2-4 function View
+│   ├── :L5-11 class User
+│   ├──   :L6 field #id
+│   ├──   :L7 method hidden
+│   ├──   :L8-9 method display
+│   ├──   :L10 function handler
+│   ├── :L12 component Card
+│   ├── :L13 enum Mode
+│   ├──   :L13 variant Read
+│   └──   :L13 variant Write
+└── 📄 widget.jsx (54 tokens, 8 lines)
+    ├── :L1-3 function Widget
+    ├── :L4 function inc
+    ├── :L4 function dec
+    ├── :L5-8 class Component
+    ├──   :L6 method #hidden
+    └──   :L7 method render

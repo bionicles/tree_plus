@@ -9,8 +9,9 @@ use std::time::Instant;
 
 use clap::Parser;
 
+use tree_plus_core::config::Output;
 use tree_plus_core::count::TokenizerName;
-use tree_plus_core::{from_seeds, render_to_string, TreePlusConfig};
+use tree_plus_core::{from_seeds, render_to, TreePlusConfig};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -42,8 +43,7 @@ struct Cli {
     #[arg(short = 'd', long = "debug")]
     debug: bool,
 
-    /// DISABLE Syntax Highlighting. (The Rust port renders plain text; this
-    /// flag is accepted for compatibility and controls legacy markup escaping.)
+    /// Disable syntax highlighting (plain text is already the default).
     #[arg(short = 's', long = "syntax")]
     syntax: bool,
 
@@ -55,19 +55,39 @@ struct Cli {
     #[arg(long)]
     lean_names: bool,
 
-    /// Hide explicitly private Lean declarations.
+    /// Omit C #define entries, including generated register maps.
+    #[arg(long)]
+    no_macros: bool,
+
+    /// Show only declaration kinds and names.
+    #[arg(long, conflicts_with_all=["signatures","concise"])]
+    names: bool,
+
+    /// Show complete signatures, including long declarations, without markers.
+    #[arg(long, conflicts_with_all=["lean_names","concise"])]
+    signatures: bool,
+
+    /// Write structured JSON including source paths and declaration ranges.
+    #[arg(long)]
+    json: bool,
+
+    /// Summarize declarations by language and kind.
+    #[arg(long, conflicts_with = "concise")]
+    stats: bool,
+
+    /// Limit outlines to syntactically public declarations.
     #[arg(long, alias = "hide-private")]
     public: bool,
 
-    /// Show inclusive Lean source line ranges (default).
+    /// Show inclusive declaration line ranges (on by default for Lean).
     #[arg(short = 'n', long, alias = "lines", overrides_with = "no_line_numbers")]
     line_numbers: bool,
 
-    /// Omit Lean source line ranges.
+    /// Omit source line ranges.
     #[arg(long)]
     no_line_numbers: bool,
 
-    /// Show only Lean declarations marked axiom, opaque, unsafe or sorry.
+    /// Show Lean trust markers and unsafe or foreign Rust declarations.
     #[arg(long, conflicts_with = "concise")]
     trust: bool,
 
@@ -131,6 +151,21 @@ fn run() -> io::Result<()> {
             line_numbers: cli.line_numbers || !cli.no_line_numbers,
             trust: cli.trust,
         },
+        outline: tree_plus_core::extract::outline::Options {
+            names: cli.names,
+            signatures: cli.signatures,
+            public: cli.public,
+            line_numbers: cli.line_numbers,
+            trust: cli.trust,
+        },
+        output: if cli.json {
+            Output::Json
+        } else if cli.stats {
+            Output::Stats
+        } else {
+            Output::Text
+        },
+        no_macros: cli.no_macros,
         tokenizer,
         syntax: false,
         max_tokens: tree_plus_core::config::MAX_TOKENS,
@@ -148,7 +183,38 @@ fn run() -> io::Result<()> {
 
     let width = terminal_width();
     let mut out = io::BufWriter::new(io::stdout().lock());
-    out.write_all(render_to_string(&root, width).as_bytes())?;
+    let stats = cli.stats.then(|| root.declaration_stats());
+    if cli.json {
+        #[derive(serde::Serialize)]
+        struct Report<'a> {
+            tree: &'a tree_plus_core::TreePlus,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stats: Option<tree_plus_core::model::DeclarationStats>,
+        }
+        serde_json::to_writer(&mut out, &Report { tree: &root, stats }).map_err(io::Error::from)?;
+        writeln!(out)?;
+        return out.flush();
+    }
+    if let Some(stats) = stats {
+        for (language, counts) in stats {
+            writeln!(
+                out,
+                "{language}  {} declarations  {} public  {} flagged  {} max lines  {}",
+                counts.total,
+                counts.public,
+                counts.flagged,
+                counts.max_lines,
+                counts
+                    .by_kind
+                    .iter()
+                    .map(|(k, n)| format!("{k}={n}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            )?;
+        }
+        return out.flush();
+    }
+    render_to(&root, width, &mut out)?;
 
     let og_ignore = format_tuple(&cli.ignore);
     let globs = format_tuple(&cli.glob);

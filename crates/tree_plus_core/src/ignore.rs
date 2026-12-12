@@ -14,7 +14,6 @@ use regex::Regex;
 
 /// Default ignore patterns (legacy `DEFAULT_IGNORE_FROZENSET`).
 pub const DEFAULT_IGNORE: &[&str] = &[
-    "__init__.py",
     "__pycache__",
     "._*",
     ".angular",
@@ -211,8 +210,16 @@ impl AmortizedGlobs {
 /// Recursively find glob matches under `paths` (legacy `amortize_globs`).
 ///
 /// Patterns are name globs (like `Path.rglob`), matched against each entry's
-/// file name at any depth. Returns `None` when nothing matches.
+/// file name at any depth. An active filter can have an empty result.
 pub fn amortize_globs(paths: &[PathBuf], globs: &[String]) -> Option<AmortizedGlobs> {
+    filtered_globs(paths, globs, &IgnorePatterns::new(Vec::<String>::new()))
+}
+
+pub(crate) fn filtered_globs(
+    paths: &[PathBuf],
+    globs: &[String],
+    ignore: &IgnorePatterns,
+) -> Option<AmortizedGlobs> {
     if paths.is_empty() || globs.is_empty() {
         return None;
     }
@@ -221,12 +228,20 @@ pub fn amortize_globs(paths: &[PathBuf], globs: &[String]) -> Option<AmortizedGl
         .filter_map(|g| Regex::new(&fnmatch_translate(g)).ok())
         .collect();
     let mut matches: HashSet<PathBuf> = HashSet::new();
-    fn walk(dir: &Path, regexes: &[Regex], matches: &mut HashSet<PathBuf>) {
+    fn walk(
+        dir: &Path,
+        regexes: &[Regex],
+        matches: &mut HashSet<PathBuf>,
+        ignore: &IgnorePatterns,
+    ) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             return;
         };
         for entry in entries.flatten() {
             let p = entry.path();
+            if ignore.matches_path(Path::new(&entry.file_name())) {
+                continue;
+            }
             let name_matches = p
                 .file_name()
                 .and_then(|n| n.to_str())
@@ -238,16 +253,13 @@ pub fn amortize_globs(paths: &[PathBuf], globs: &[String]) -> Option<AmortizedGl
                     matches.insert(parent.to_path_buf());
                 }
             }
-            if p.is_dir() {
-                walk(&p, regexes, matches);
+            if entry.file_type().is_ok_and(|ty| ty.is_dir()) {
+                walk(&p, regexes, matches, ignore);
             }
         }
     }
     for path in paths {
-        walk(path, &regexes, &mut matches);
-    }
-    if matches.is_empty() {
-        return None;
+        walk(path, &regexes, &mut matches, ignore);
     }
     Some(AmortizedGlobs { matches })
 }

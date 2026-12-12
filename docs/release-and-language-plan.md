@@ -1,6 +1,6 @@
 # Rust release and language plan
 
-Snapshot taken 2026-12-12. The Lean work is local. Publishing and changes to other extractors are future work.
+Snapshot taken 2026-12-12. Lean support has merged. See [Tier 1 validation](tier1.md) for the Rust extractor updates. Publishing remains future work.
 
 ## 1. Make the CLI installable from crates.io
 
@@ -31,8 +31,8 @@ To reproduce the order, keep rows with `month == "2026-11"` and stable-sort on d
 
 | Batch | Rank | Cumulative PR share¹ | Work |
 |---|---:|---:|---|
-| Active lines | 1–11 | 85.44% | Audit TypeScript, Python, Rust, JavaScript, Go, Lean, C++ and C. Add Java, HTML and C#. |
-| Rest of screenshot | 12–27 | 95.98% | Start with Shell, Kotlin, Swift and PHP. Include CSS, Dart, HCL, PLpgSQL, Ruby, MDX, Nix, Vue, GDScript, OCaml, Julia and Lua. |
+| Active lines | 1–11 | 85.44% | Audit TypeScript, Python, Rust, JavaScript, Go, Java, Lean, C++ and C. Add HTML and C#. |
+| Rest of screenshot | 12–27 | 95.98% | Audit Shell, Kotlin and Swift. Add PHP. Include CSS, Dart, HCL, PLpgSQL, Ruby, MDX, Nix, Vue, GDScript, OCaml, Julia and Lua. |
 | Expanded legend | 28–50 | 98.41% | Start with notebooks, PowerShell, Go templates, Svelte, Zig and Scala. Use the specific fixture targets in the CSV. |
 | Rest of table | 51–100 | — | Audit existing dispatch and deferred fixtures before choosing new grammars. |
 | Remaining source rows | 101–426 | — | Group by syntax family and file detection. Record explicit decisions for data formats, generated languages and ambiguous extensions. |

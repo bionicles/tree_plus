@@ -22,6 +22,10 @@ fn main() {
         ".c" | ".h" => tree_sitter_c::LANGUAGE.into(),
         ".py" => tree_sitter_python::LANGUAGE.into(),
         ".rs" => tree_sitter_rust::LANGUAGE.into(),
+        ".go" => tree_sitter_go::LANGUAGE.into(),
+        ".java" => tree_sitter_java::LANGUAGE.into(),
+        ".kt" | ".kts" => tree_sitter_kotlin_ng::LANGUAGE.into(),
+        ".swift" => tree_sitter_swift::LANGUAGE.into(),
         ".js" | ".ts" => tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
         other => panic!("no grammar for {other}"),
     };

@@ -1,18 +1,17 @@
-//! Rust component extraction (tree-sitter), matching legacy `parse_rs`.
-//!
-//! Tree-sitter locates items (functions, structs, impls, enums, traits,
-//! mods, macros); each item is then formatted by a direct port of the legacy
-//! per-construct regex applied to the comment-stripped item slice, so the
-//! emitted labels keep every legacy quirk (e.g. indented `impl` blocks are
-//! skipped, enums require trailing commas on all variants, `pub(crate)`
-//! visibility never matches).
-
-use std::sync::LazyLock;
-
+//! Rust items and associated declarations.
+use super::declarations::{child, field, header, make, text};
+use super::{
+    declarations::{self, Language},
+    ExtractResult,
+};
+use crate::extract::outline::Declaration;
 use regex::Regex;
+use std::sync::LazyLock;
 use tree_sitter::Node;
 
-use super::{parse, ExtractResult};
+pub fn extract(content: &str, _syntax: bool) -> ExtractResult {
+    Ok(declarations::extract(Language::Rust, content)?.labels(Default::default(), true))
+}
 
 /// Port of legacy `remove_c_comments` (note: `/* */` only on one line).
 static C_COMMENT_RE: LazyLock<Regex> =
@@ -21,58 +20,6 @@ static C_COMMENT_RE: LazyLock<Regex> =
 pub fn strip_c_comments(content: &str) -> String {
     C_COMMENT_RE.replace_all(content, "").into_owned()
 }
-
-/// Prefix of the legacy function pattern, up to the opening paren. The
-/// argument scan (with its `\)(?!:)` lookahead) is emulated manually in
-/// `format_fn` because the regex crate has no look-around.
-static FN_PREFIX_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*(pub\s+?)?((?:async|const)\s+)?fn\s+\w+(<[^>]*?>)?\(").unwrap()
-});
-
-static FN_END_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r";\s|\{").unwrap());
-
-/// Legacy fn-arguments character set: `[&\w,.':\[\]()<>${}/\s]`.
-fn fn_args_char_ok(c: char) -> bool {
-    c.is_alphanumeric()
-        || c == '_'
-        || c.is_whitespace()
-        || matches!(
-            c,
-            '&' | ','
-                | '.'
-                | '\''
-                | ':'
-                | '['
-                | ']'
-                | '('
-                | ')'
-                | '<'
-                | '>'
-                | '$'
-                | '{'
-                | '}'
-                | '/'
-        )
-}
-
-static STRUCT_IMPL_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\n(?P<struct_impl>(?: *((?:pub\s+)?struct)|impl)[^\{;]*?) ?[\{;]").unwrap()
-});
-
-static ENUM_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r"(?m)^\s*(?P<enum>(?P<visibility>pub\s+?)?enum (?P<enum_name>\w+)(?P<maybe_generics><[^>]*?>)? \{(?P<variant>(?P<maybe_decorator>\s+#\[.*\]+?)?\s+(?P<variant_name>\w+)(?P<maybe_data>(?P<tuple_variant>\([\s\S]+?\))|(?P<struct_variant> \{[^}]+\}))?,)*\s\})\s",
-    )
-    .unwrap()
-});
-
-static TRAIT_MOD_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\n(?P<trait_mod> *(?:pub\s+)?(trait|mod)\s+\w*(<[^\{]*>)?)").unwrap()
-});
-
-static MACRO_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\n(?P<macro>(#\[macro_export\]\n)?macro_rules!\s+[a-z_][a-z_0-9]*)").unwrap()
-});
 
 /// Port of rich's `escape` (legacy applied it to enum components containing
 /// attribute "decorators" when syntax highlighting was off).
@@ -91,203 +38,152 @@ pub fn rich_escape(markup: &str) -> String {
     }
 }
 
-/// Extract Rust components: fns, structs, impls, enums (with variants),
-/// traits, mods, macro_rules.
-pub fn extract(content: &str, syntax: bool) -> ExtractResult {
-    let tree = parse(content, &tree_sitter_rust::LANGUAGE.into())?;
-    let mut components: Vec<String> = Vec::new();
-    visit(tree.root_node(), content, syntax, &mut components);
-    Ok(components)
+pub(super) fn declaration(n: Node, s: &str, owner: Option<&Declaration>) -> Option<Declaration> {
+    let kind = match n.kind() {
+        "function_item" | "function_signature_item" => "fn",
+        "struct_item" => "struct",
+        "enum_item" => "enum",
+        "enum_variant" => "variant",
+        "union_item" => "union",
+        "field_declaration" => "field",
+        "trait_item" => "trait",
+        "mod_item" => "mod",
+        "impl_item" => "impl",
+        "associated_type" | "type_item" => "type",
+        "const_item" => "const",
+        "static_item" => "static",
+        "macro_definition" => "macro",
+        "use_declaration" if child(n, "visibility_modifier").is_some() => "use",
+        "foreign_mod_item" => "extern",
+        _ => return None,
+    };
+    let mut body = n.child_by_field_name("body");
+    if matches!(kind, "static" | "const") {
+        body = child(n, "=");
+    }
+    if kind == "macro" {
+        body = child(n, "{")
+            .or_else(|| child(n, "("))
+            .or_else(|| child(n, "["));
+    }
+    if matches!(kind, "struct" | "variant")
+        && body.is_some_and(|b| b.kind() == "ordered_field_declaration_list")
+    {
+        body = None;
+    }
+    let signature = header(n, s, body);
+    let impl_name;
+    let name = match kind {
+        "impl" => {
+            let ty = field(n, "type", s)?;
+            impl_name = if let Some(trait_name) = field(n, "trait", s) {
+                format!("{trait_name} for {ty}")
+            } else {
+                ty.to_owned()
+            };
+            &impl_name
+        }
+        "use" => field(n, "argument", s)?,
+        "extern" => field(n, "abi", s).unwrap_or("extern"),
+        _ => field(n, "name", s)?,
+    };
+    let exported_macro = kind == "macro"
+        && std::iter::successors(n.prev_named_sibling(), |x| x.prev_named_sibling())
+            .take_while(|a| {
+                matches!(
+                    a.kind(),
+                    "attribute_item" | "line_comment" | "block_comment"
+                )
+            })
+            .any(|a| a.kind() == "attribute_item" && text(a, s).contains("macro_export"));
+    let inherited = owner.is_some_and(|p| {
+        matches!(p.kind.as_str(), "trait" | "enum" | "variant")
+            || (p.kind == "impl" && p.name.contains(" for "))
+    });
+    let public = exported_macro
+        || (owner.is_none_or(|p| p.public)
+            && (matches!(kind, "impl" | "extern")
+                || inherited
+                || child(n, "visibility_modifier").is_some_and(|v| text(v, s) == "pub")));
+    let mut d = make(n, kind, name, signature, public);
+    if child(n, "unsafe").is_some()
+        || child(n, "function_modifiers").is_some_and(|m| child(m, "unsafe").is_some())
+    {
+        d.trust.push("unsafe");
+    }
+    if kind == "extern" {
+        d.trust.push("extern");
+    }
+    Some(d)
 }
 
-/// Depth-first via an explicit stack: AST depth is input-controlled, and
-/// deep expression nesting must not overflow small worker-thread stacks.
-fn visit(root: Node<'_>, content: &str, syntax: bool, out: &mut Vec<String>) {
-    let mut stack = vec![root];
-    while let Some(node) = stack.pop() {
-        match node.kind() {
-            "function_item" | "function_signature_item" => {
-                if let Some(c) = format_fn(node, content) {
-                    out.push(c);
-                }
-                // nested items inside fn bodies still match
-                descend(node, &mut stack);
+/// Resolve only unqualified names in the same lexical scope. Cross-file
+/// items and re-exports need compiler name resolution. A second pass also
+/// covers types declared below their impls.
+pub(super) fn refine_visibility(items: &mut [Declaration]) {
+    use std::collections::HashSet;
+    let private: HashSet<_> = items
+        .iter()
+        .filter(|d| {
+            !d.public
+                && matches!(
+                    d.kind.as_str(),
+                    "struct" | "enum" | "union" | "trait" | "type"
+                )
+        })
+        .map(|d| (d.parent, d.name.as_str()))
+        .collect();
+    let mut hidden = vec![false; items.len()];
+    let mut has_api = vec![false; items.len()];
+    for (i, d) in items.iter().enumerate() {
+        let hidden_type = d.kind == "impl"
+            && d.name.split(" for ").any(|part| {
+                let base = part.split('<').next().unwrap_or_default().trim();
+                private.contains(&(d.parent, base))
+            });
+        hidden[i] = hidden_type || d.parent.is_some_and(|p| hidden[p]);
+        if d.public && !hidden[i] {
+            if let Some(parent) = d.parent {
+                has_api[parent] = true;
             }
-            "struct_item" => {
-                if let Some(c) = format_struct_impl(node, content, false) {
-                    out.push(c);
-                }
-            }
-            "impl_item" => {
-                if let Some(c) = format_struct_impl(node, content, true) {
-                    out.push(c);
-                }
-                descend(node, &mut stack);
-            }
-            "enum_item" => {
-                if let Some(c) = format_enum(node, content, syntax) {
-                    out.push(c);
-                }
-            }
-            "trait_item" | "mod_item" => {
-                if let Some(c) = format_trait_mod(node, content) {
-                    out.push(c);
-                }
-                descend(node, &mut stack);
-            }
-            "macro_definition" => {
-                if let Some(c) = format_macro(node, content) {
-                    out.push(c);
-                }
-            }
-            _ => descend(node, &mut stack),
         }
     }
-}
-
-/// Push `node`'s named children so they pop in source order.
-fn descend<'t>(node: Node<'t>, stack: &mut Vec<Node<'t>>) {
-    let mut cursor = node.walk();
-    let children: Vec<Node<'t>> = node.named_children(&mut cursor).collect();
-    stack.extend(children.into_iter().rev());
-}
-
-/// Start of the line containing `byte` (offset just after the previous `\n`).
-fn line_start(content: &str, byte: usize) -> usize {
-    content[..byte].rfind('\n').map(|i| i + 1).unwrap_or(0)
-}
-
-fn format_fn(node: Node<'_>, content: &str) -> Option<String> {
-    node.child_by_field_name("parameters")?;
-    let start = line_start(content, node.start_byte());
-    // include one byte past the node so `;\s` can see the newline
-    let end = (node.end_byte() + 1).min(content.len());
-    let mut slice = strip_c_comments(&content[start..end]);
-    if !slice.ends_with(['\n', ' ', '{']) {
-        slice.push('\n'); // give `;\s` a whitespace to match at EOF
+    for (i, d) in items.iter_mut().enumerate() {
+        d.public &= !hidden[i] && (d.kind != "impl" || has_api[i]);
     }
-    let open = FN_PREFIX_RE.find(&slice)?.end(); // offset just past `(`
-                                                 // emulate `(?P<arguments>charset+?)?\)(?!:)`: accept the first `)` whose
-                                                 // preceding argument text fits the charset and which `:` does not follow
-    let chars: Vec<(usize, char)> = slice[open..].char_indices().collect();
-    let mut args_ok = true;
-    let mut close: Option<usize> = None; // byte offset in `slice` of `)`
-    for (i, (off, c)) in chars.iter().enumerate() {
-        if *c == ')' {
-            let next = chars.get(i + 1).map(|(_, n)| *n);
-            if next != Some(':') {
-                close = Some(open + off);
-                break;
-            }
-            // `)` followed by `:` -> keep scanning, `)` stays in arguments
-        }
-        if !fn_args_char_ok(*c) {
-            args_ok = false;
-            break;
-        }
-    }
-    if !args_ok {
-        return None;
-    }
-    let close = close?;
-    let end_match = FN_END_RE.find(&slice[close + 1..])?;
-    let component = &slice[..close + 1 + end_match.start()];
-    let component = component
-        .trim_end()
-        .trim_end_matches(',')
-        .trim_end_matches('\n')
-        .trim_end_matches(';');
-    Some(component.trim_start_matches('\n').to_string())
-}
-
-fn format_struct_impl(node: Node<'_>, content: &str, is_impl: bool) -> Option<String> {
-    let start = line_start(content, node.start_byte());
-    if start == 0 {
-        return None; // legacy pattern required a preceding newline
-    }
-    if is_impl && node.start_byte() != start {
-        return None; // legacy: impl only matches at column 0
-    }
-    let end = node.end_byte().min(content.len());
-    // prepend the newline the legacy pattern consumed
-    let slice = format!("\n{}", strip_c_comments(&content[start..end]));
-    let caps = STRUCT_IMPL_RE.captures(&slice)?;
-    if caps.get(0)?.start() != 0 {
-        return None;
-    }
-    let component = caps.name("struct_impl")?.as_str().trim_end();
-    Some(component.trim_start_matches('\n').to_string())
-}
-
-fn format_enum(node: Node<'_>, content: &str, syntax: bool) -> Option<String> {
-    // attributes (e.g. #[derive]) come before the enum keyword inside the
-    // node? No: attribute_item is a sibling. The enum slice starts at the
-    // `pub`/`enum` keyword.
-    let start = line_start(content, node.start_byte());
-    let end = (node.end_byte() + 1).min(content.len());
-    let mut slice = strip_c_comments(&content[start..end]);
-    if !slice.ends_with(char::is_whitespace) {
-        slice.push('\n'); // trailing `\s` in the legacy pattern
-    }
-    let caps = ENUM_RE.captures(&slice)?;
-    if caps.get(0)?.start() != 0 {
-        return None;
-    }
-    let component = caps.name("enum")?.as_str().trim_start_matches('\n');
-    let has_decorator = caps.name("maybe_decorator").is_some();
-    if !syntax && has_decorator {
-        Some(rich_escape(component))
-    } else {
-        Some(component.to_string())
-    }
-}
-
-fn format_trait_mod(node: Node<'_>, content: &str) -> Option<String> {
-    let start = line_start(content, node.start_byte());
-    if start == 0 {
-        return None;
-    }
-    let end = node.end_byte().min(content.len());
-    let slice = format!("\n{}", strip_c_comments(&content[start..end]));
-    let caps = TRAIT_MOD_RE.captures(&slice)?;
-    if caps.get(0)?.start() != 0 {
-        return None;
-    }
-    Some(
-        caps.name("trait_mod")?
-            .as_str()
-            .trim_start_matches('\n')
-            .to_string(),
-    )
-}
-
-fn format_macro(node: Node<'_>, content: &str) -> Option<String> {
-    // include a possible #[macro_export] attribute line directly above
-    let mut start = line_start(content, node.start_byte());
-    let prefix = "#[macro_export]\n";
-    if start >= prefix.len() && content[..start].ends_with(prefix) {
-        start -= prefix.len();
-    }
-    if start == 0 {
-        return None;
-    }
-    let end = node.end_byte().min(content.len());
-    let slice = format!("\n{}", strip_c_comments(&content[start..end]));
-    let caps = MACRO_RE.captures(&slice)?;
-    if caps.get(0)?.start() != 0 {
-        return None;
-    }
-    Some(
-        caps.name("macro")?
-            .as_str()
-            .trim_start_matches('\n')
-            .to_string(),
-    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visibility_accounts_for_later_types_and_lexical_scope() {
+        let src = r#"
+            impl<T> Private<T> { pub fn hidden(&self) {} }
+            struct Private<T>(T);
+            pub struct Visible;
+            impl Visible { fn helper() {} }
+            trait Internal { fn hidden(&self); }
+            impl Internal for Visible { fn hidden(&self) {} }
+            pub mod nested {
+                pub struct Private;
+                impl Private { pub fn shown() {} }
+            }
+        "#;
+        let mut data = declarations::extract(Language::Rust, src).unwrap();
+        data.filter(crate::extract::outline::Options {
+            public: true,
+            ..Default::default()
+        });
+        assert_eq!(
+            data.declarations
+                .iter()
+                .map(|d| d.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Visible", "nested", "Private", "Private", "shown"]
+        );
+    }
 
     #[test]
     fn basic_fn() {
@@ -303,7 +199,7 @@ mod tests {
         let content = "struct Point;\nimpl Point {\n    fn get_origin() -> Point {\n        Point\n    }\n}\n";
         assert_eq!(
             extract(content, false).unwrap(),
-            vec!["impl Point", "    fn get_origin() -> Point"]
+            vec!["struct Point", "impl Point", "  fn get_origin() -> Point"]
         );
     }
 

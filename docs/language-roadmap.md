@@ -2,7 +2,8 @@
 
 See the [release plan and ranked language backlog](release-and-language-plan.md) for sequencing and validation.
 
-Version-1 implements: Rust, Python, JavaScript, TypeScript, C, C++, Go,
+The Rust implementation covers Rust, Python, JavaScript, TypeScript, Bash/sh, C, C++, Go,
+Java, Kotlin (.kt and .kts), Swift,
 Markdown (+ RST), Lean 4, SQL, GraphQL, Protobuf,
 JSON (package.json / schema / RPC / OpenRPC), JSONL, YAML,
 TOML (Cargo/pyproject), CSV, Makefile/Justfile, .env, requirements.txt,
@@ -18,9 +19,6 @@ availability → suggested path → missing tests.
 
 | Language | Extensions | Legacy extractor | TS grammar? | Suggested path | Missing tests |
 |---|---|---|---|---|---|
-| Java | .java | parse_java | yes | tree-sitter formatter | port golden `JavaTest.java` |
-| Kotlin | .kt | parse_kt | yes (community) | tree-sitter formatter | port golden `KotlinTest.kt` |
-| Swift | .swift | parse_swift | yes (community) | tree-sitter formatter | port golden `swift_test.swift` |
 | C# | .cs | parse_cs | yes | tree-sitter formatter | port golden `csharp_test.cs` |
 | PHP | .php | parse_php | yes | tree-sitter formatter | port golden `php_test.php` |
 | Ruby | .rb | parse_rb | yes | tree-sitter formatter | port golden `ruby_test.rb` |
@@ -34,7 +32,6 @@ availability → suggested path → missing tests.
 | Lisp family | .lisp .clj .scm .el .rkt | parse_lisp | per-dialect | regex port (defun-ish lines) | port group_lisp goldens |
 | Perl | .pl | parse_perl | yes (community) | regex port | port golden `perl_test.pl` |
 | PowerShell | .ps1 | parse_ps1 | no maintained | regex port | port golden `powershell_test.ps1` |
-| Bash | .sh | parse_bash | yes | tree-sitter formatter | port golden `bash_test.sh` |
 | Zig | .zig | parse_zig | yes (community) | tree-sitter formatter | port golden `zig_test.zig` |
 | R | .r .R | parse_r | yes (community) | regex port | port golden `r_test.r` |
 | MATLAB | .m .matlab | parse_matlab | no maintained | regex port + content sniff | port golden `matlab_test.m` |
@@ -58,5 +55,5 @@ highlighting, tiktoken tokenizers — see docs/rust-port-differences.md.
 
 ## Suggested order of attack
 
-1. Java, Kotlin, C#, Ruby, Bash (mature grammars, heavily used).
-3. The long tail, prioritized by user demand.
+1. C#, Ruby (mature grammars, heavily used).
+2. The long tail, prioritized by user demand.

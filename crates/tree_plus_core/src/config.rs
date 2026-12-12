@@ -6,6 +6,16 @@ use crate::count::TokenizerName;
 /// (legacy `MAX_TOKENS`).
 pub const MAX_TOKENS: u64 = 1_000_000;
 
+/// Keep only the representation required by the caller during a large walk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Output {
+    #[default]
+    Both,
+    Text,
+    Json,
+    Stats,
+}
+
 #[derive(Debug, Clone)]
 pub struct TreePlusConfig {
     /// User ignore patterns (unioned with defaults unless `override_ignore`).
@@ -18,9 +28,13 @@ pub struct TreePlusConfig {
     pub concise: bool,
     /// Lean source outline options.
     pub lean: crate::extract::lean::Options,
+    pub output: Output,
+    /// Omit C preprocessor definitions from outlines.
+    pub no_macros: bool,
+    pub outline: crate::extract::outline::Options,
     /// Tokenizer (only `Wc` is supported in the Rust port).
     pub tokenizer: TokenizerName,
-    /// Legacy syntax-highlighting flag; affects Rust enum markup escaping.
+    /// Compatibility switch for callers of the original plain-text renderer.
     pub syntax: bool,
     /// Maximum tokens before skipping component extraction.
     pub max_tokens: u64,
@@ -34,6 +48,9 @@ impl Default for TreePlusConfig {
             globs: Vec::new(),
             concise: false,
             lean: Default::default(),
+            output: Output::Both,
+            no_macros: false,
+            outline: Default::default(),
             tokenizer: TokenizerName::Wc,
             syntax: false,
             max_tokens: MAX_TOKENS,

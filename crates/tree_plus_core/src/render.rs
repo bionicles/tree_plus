@@ -7,6 +7,7 @@
 //!   terminal cells (emoji are 2 cells wide);
 //! - trailing-space removal (legacy `remove_trailing_space`).
 
+use std::io::{self, Write};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 use crate::model::{commafy, Category, TreePlus};
@@ -81,34 +82,31 @@ pub fn node_label(node: &TreePlus) -> String {
     }
 }
 
-/// Iterate "words" like rich's `re.compile(r"\s*\S+\s*")`.
-fn words(text: &str) -> Vec<(usize, String)> {
-    let chars: Vec<char> = text.chars().collect();
-    let mut out = Vec::new();
-    let mut pos = 0;
-    while pos < chars.len() {
-        let start = pos;
-        let mut i = pos;
-        while i < chars.len() && chars[i].is_whitespace() {
-            i += 1;
+/// Borrow words from the input, keeping the original character offsets.
+fn words(mut text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut offset = 0;
+    std::iter::from_fn(move || {
+        let word = text.trim_start();
+        if word.is_empty() {
+            return None;
         }
-        if i >= chars.len() {
-            break; // trailing whitespace w/o a word: no match
-        }
-        while i < chars.len() && !chars[i].is_whitespace() {
-            i += 1;
-        }
-        while i < chars.len() && chars[i].is_whitespace() {
-            i += 1;
-        }
-        out.push((start, chars[start..i].iter().collect()));
-        pos = i;
-    }
-    out
+        let rest = word
+            .trim_start_matches(|c: char| !c.is_whitespace())
+            .trim_start();
+        let part = &text[..text.len() - rest.len()];
+        let start = offset;
+        offset += part.chars().count();
+        text = rest;
+        Some((start, part))
+    })
 }
 
 fn cell_len(s: &str) -> usize {
-    UnicodeWidthStr::width(s)
+    if s.is_ascii() && !s.as_bytes().contains(&b'\r') {
+        s.len()
+    } else {
+        UnicodeWidthStr::width(s)
+    }
 }
 
 /// Split text into chunks of at most `width` cells (rich `chop_cells`).
@@ -136,10 +134,19 @@ fn divide_line(text: &str, width: usize) -> Vec<usize> {
         let word_length = cell_len(word.trim_end());
         let remaining_space = width.saturating_sub(cell_offset);
         if remaining_space >= word_length {
-            cell_offset += cell_len(&word);
+            cell_offset += cell_len(word);
         } else if word_length > width {
             // fold the word across multiple lines
-            let folded = chop_cells(&word, width);
+            if word.is_ascii() {
+                break_positions.extend(
+                    (start..start + word.len())
+                        .step_by(width)
+                        .filter(|&i| i > 0),
+                );
+                cell_offset = (word.len() - 1) % width + 1;
+                continue;
+            }
+            let folded = chop_cells(word, width);
             let mut start = start;
             let n = folded.len();
             for (i, line) in folded.iter().enumerate() {
@@ -154,7 +161,7 @@ fn divide_line(text: &str, width: usize) -> Vec<usize> {
             }
         } else if cell_offset > 0 && start > 0 {
             break_positions.push(start);
-            cell_offset = cell_len(&word);
+            cell_offset = cell_len(word);
         }
     }
     break_positions
@@ -163,6 +170,9 @@ fn divide_line(text: &str, width: usize) -> Vec<usize> {
 /// Wrap one logical line into physical lines at `width` cells.
 fn wrap_line(line: &str, width: usize) -> Vec<String> {
     let width = width.max(1);
+    if line.len() <= width && line.is_ascii() {
+        return vec![line.to_owned()];
+    }
     let breaks = divide_line(line, width);
     if breaks.is_empty() {
         return vec![line.to_string()];
@@ -207,26 +217,56 @@ fn wrap_label(label: &str, width: usize) -> Vec<String> {
     out
 }
 
-struct Renderer {
+struct Renderer<W> {
     width: usize,
-    out: String,
+    out: W,
 }
 
-impl Renderer {
-    fn emit(&mut self, prefix_first: &str, prefix_rest: &str, label: &str) {
-        let avail = self.width.saturating_sub(cell_len(prefix_first)).max(1);
-        for (i, line) in wrap_label(label, avail).into_iter().enumerate() {
-            let prefix = if i == 0 { prefix_first } else { prefix_rest };
-            let mut rendered = format!("{prefix}{line}");
-            while rendered.ends_with(' ') {
-                rendered.pop();
-            }
-            self.out.push_str(&rendered);
-            self.out.push('\n');
+impl<W: Write> Renderer<W> {
+    fn emit(&mut self, first: &str, rest: &str, label: &str) -> io::Result<()> {
+        let avail = self.width.saturating_sub(cell_len(first)).max(1);
+        if label.len() <= avail
+            && !label.contains(['\n', '\t'])
+            && (label.is_ascii() || cell_len(label) <= avail)
+        {
+            return self.line(first, label);
         }
+        if label.is_ascii() && !label.contains(['\n', '\t', '\r']) {
+            let mut prev = 0;
+            for pos in divide_line(label, avail)
+                .into_iter()
+                .chain(std::iter::once(label.len()))
+            {
+                self.line(if prev == 0 { first } else { rest }, &label[prev..pos])?;
+                prev = pos;
+            }
+            return Ok(());
+        }
+        for (i, line) in wrap_label(label, avail).into_iter().enumerate() {
+            self.line(if i == 0 { first } else { rest }, &line)?;
+        }
+        Ok(())
     }
 
-    fn render_node(&mut self, node: &TreePlus, ancestors: &str, is_root: bool, is_last: bool) {
+    fn line(&mut self, prefix: &str, label: &str) -> io::Result<()> {
+        let label = label.trim_end_matches(' ');
+        let prefix = if label.is_empty() {
+            prefix.trim_end_matches(' ')
+        } else {
+            prefix
+        };
+        self.out.write_all(prefix.as_bytes())?;
+        self.out.write_all(label.as_bytes())?;
+        self.out.write_all(b"\n")
+    }
+
+    fn render_node(
+        &mut self,
+        node: &TreePlus,
+        ancestors: &str,
+        is_root: bool,
+        is_last: bool,
+    ) -> io::Result<()> {
         let (first, rest) = if is_root {
             (String::new(), String::new())
         } else {
@@ -234,7 +274,7 @@ impl Renderer {
             let cont = if is_last { "    " } else { "│   " };
             (format!("{ancestors}{fork}"), format!("{ancestors}{cont}"))
         };
-        self.emit(&first, &rest, &node_label(node));
+        self.emit(&first, &rest, &node_label(node))?;
 
         let child_ancestors = if is_root {
             String::new()
@@ -246,39 +286,59 @@ impl Renderer {
 
         if node.category == Category::File {
             let n = node.components.len();
-            for (i, component) in node.components.iter().enumerate() {
-                let last = i + 1 == n;
-                let fork = if last { "└── " } else { "├── " };
-                let cont = if last { "    " } else { "│   " };
+            if let Some((last, others)) = node.components.split_last() {
+                if n > 1 {
+                    let fork = format!("{child_ancestors}├── ");
+                    let cont = format!("{child_ancestors}│   ");
+                    for component in others {
+                        self.emit(&fork, &cont, component)?;
+                    }
+                }
                 self.emit(
-                    &format!("{child_ancestors}{fork}"),
-                    &format!("{child_ancestors}{cont}"),
-                    component,
-                );
+                    &format!("{child_ancestors}└── "),
+                    &format!("{child_ancestors}    "),
+                    last,
+                )?;
             }
         } else {
             let n = node.subtrees.len();
             for (i, sub) in node.subtrees.iter().enumerate() {
-                self.render_node(sub, &child_ancestors, false, i + 1 == n);
+                self.render_node(sub, &child_ancestors, false, i + 1 == n)?;
             }
         }
+        Ok(())
     }
 }
 
-/// Render a tree to a string identical to legacy `TreePlus.into_str()`.
+/// Write rows directly to a buffered sink, propagating early pipe closure.
+pub fn render_to(root: &TreePlus, width: usize, out: impl Write) -> io::Result<()> {
+    Renderer { width, out }.render_node(root, "", true, true)
+}
+
 pub fn render_to_string(root: &TreePlus, width: usize) -> String {
-    let mut r = Renderer {
-        width,
-        out: String::new(),
-    };
-    r.render_node(root, "", true, true);
-    r.out
+    let mut out = Vec::new();
+    render_to(root, width, &mut out).expect("write to Vec");
+    String::from_utf8(out).expect("rendered UTF-8")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::{Category, TreePlus};
+
+    #[test]
+    fn stream_propagates_errors_and_matches_unicode_wrapping() {
+        let mut file = TreePlus::new(Category::File, "demo.c");
+        file.components.extend([
+            "多字节\tcolumn".into(),
+            "#define VERY_LONG_REGISTER_NAME".into(),
+        ]);
+        let mut bytes = vec![];
+        render_to(&file, 16, &mut bytes).unwrap();
+        assert_eq!(bytes, render_to_string(&file, 16).as_bytes());
+        let err = render_to(&file, 16, &mut [0u8; 3][..]).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::WriteZero);
+    }
 
     #[test]
     fn single_file_render() {
@@ -301,11 +361,11 @@ mod tests {
         let long = "function julia_is_awesome(prob::DiffEqBase.AbstractDAEProblem{uType, duType, tType, isinplace};";
         let mut r = Renderer {
             width: 80,
-            out: String::new(),
+            out: Vec::new(),
         };
-        r.emit("├── ", "│   ", long);
+        r.emit("├── ", "│   ", long).unwrap();
         assert_eq!(
-            r.out,
+            String::from_utf8(r.out).unwrap(),
             "├── function julia_is_awesome(prob::DiffEqBase.AbstractDAEProblem{uType, duType,\n│   tType, isinplace};\n"
         );
     }
@@ -314,16 +374,16 @@ mod tests {
     fn fold_long_word() {
         let mut r = Renderer {
             width: 80,
-            out: String::new(),
+            out: Vec::new(),
         };
         let label = format!("word {} tail", "x".repeat(100));
-        r.emit("├── ", "│   ", &label);
+        r.emit("├── ", "│   ", &label).unwrap();
         let expected = format!(
             "├── word\n│   {}\n│   {} tail\n",
             "x".repeat(76),
             "x".repeat(24)
         );
-        assert_eq!(r.out, expected);
+        assert_eq!(String::from_utf8(r.out).unwrap(), expected);
     }
 
     #[test]

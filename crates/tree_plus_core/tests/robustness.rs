@@ -27,8 +27,9 @@ impl Rng {
 }
 
 const EXTENSIONS: &[&str] = &[
-    "py", "rs", "ts", "tsx", "js", "c", "cpp", "h", "md", "json", "jsonl", "yml", "toml", "csv",
-    "txt", "env", "rst", "sql", "graphql", "proto",
+    "go", "java", "kt", "kts", "swift", "sh", "bash", "lean", "jsx", "mjs", "py", "rs", "ts",
+    "tsx", "js", "c", "cpp", "h", "md", "json", "jsonl", "yml", "toml", "csv", "txt", "env", "rst",
+    "sql", "graphql", "proto",
 ];
 
 fn write_temp(name: &str, bytes: &[u8]) -> PathBuf {
