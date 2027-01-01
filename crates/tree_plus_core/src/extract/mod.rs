@@ -527,11 +527,23 @@ fn component_scripts_keep_file_positions() {
 }
 
 /// Extract a historical source blob with the same filters as a live map.
-pub fn snapshot(path:&Path,bytes:&[u8],config:&crate::TreePlusConfig)->Result<outline::Outline,ExtractError>{
-    let mut o=None;
-    if bytes.len()>16*1024*1024{return Err(ExtractError::Parse("snapshot exceeds 16 MiB".into()));}
-    if !matches!(path.extension().and_then(|s|s.to_str()).map(str::to_lowercase).as_deref(),Some("db"|"sqlite")){
-        try_extract_components(path,Some(bytes.to_vec()),config,&mut o)?;
+pub fn snapshot(
+    path: &Path,
+    bytes: &[u8],
+    config: &crate::TreePlusConfig,
+) -> Result<outline::Outline, ExtractError> {
+    let mut o = None;
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err(ExtractError::Parse("snapshot exceeds 16 MiB".into()));
+    }
+    if !matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .map(str::to_lowercase)
+            .as_deref(),
+        Some("db" | "sqlite")
+    ) {
+        try_extract_components(path, Some(bytes.to_vec()), config, &mut o)?;
     }
     Ok(o.unwrap_or_default())
 }

@@ -230,7 +230,7 @@ pub fn from_folder(
         })
         .filter_map(|p| {
             let is_dir = p.is_dir() && !p.is_symlink();
-            if is_dir || p.is_file() {
+            if is_dir || (p.is_file() && !p.is_symlink()) {
                 Some((p, is_dir))
             } else {
                 None

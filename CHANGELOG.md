@@ -1,5 +1,11 @@
 # Tree Plus changelog
 
+## Unreleased
+
+- Added Homebrew installation, notebook and language routes, and more precise Blood outlines.
+- Added lexical repository queries, Git declaration summaries, incremental watch and read-only MCP tools.
+- Added seeded robustness checks and Linux time and memory ceilings. Recursive scans skip file symlinks.
+
 ## 2.0.0-alpha.1
 
 - The Rust CLI ships as `tprs` and `tree_plus`. Use `tprs` alongside the Python command.

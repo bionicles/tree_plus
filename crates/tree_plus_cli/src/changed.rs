@@ -79,70 +79,143 @@ pub fn files(seeds: &[String]) -> io::Result<HashSet<PathBuf>> {
     Ok(changed)
 }
 
-use crate::{graph::Record,agent::display_path};
+use crate::{agent::display_path, graph::Record};
 use std::collections::BTreeMap;
-use tree_plus_core::{TreePlusConfig,extract::{snapshot,read_source},ignore::{IgnorePatterns,parse_ignore}};
+use tree_plus_core::{
+    extract::{read_source, snapshot},
+    ignore::{parse_ignore, IgnorePatterns},
+    TreePlusConfig,
+};
 
-type Symbols<'a>=BTreeMap<(String,String,usize),(usize,&'a [u8])>;
-fn symbols<'a>(file:&Path,bytes:&'a [u8],config:&TreePlusConfig)->io::Result<Symbols<'a>>{
-    let mut result=BTreeMap::new();
-    let mut names=Vec::<String>::new();
-    let mut seen=BTreeMap::new();
-    let mut lines=vec![0];
-    lines.extend(bytes.iter().enumerate().filter_map(|(i,&b)|(b==b'\n').then_some(i+1)));
-    for d in snapshot(file,bytes,config).map_err(io::Error::other)?.declarations{
-        let name=match d.parent{
-            Some(i)=>format!("{}::{}",names[i],d.name),
-            None=>d.name,
+type Symbols<'a> = BTreeMap<(String, String, usize), (usize, &'a [u8])>;
+fn symbols<'a>(file: &Path, bytes: &'a [u8], config: &TreePlusConfig) -> io::Result<Symbols<'a>> {
+    let mut result = BTreeMap::new();
+    let mut names = Vec::<String>::new();
+    let mut seen = BTreeMap::new();
+    let mut lines = vec![0];
+    lines.extend(
+        bytes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &b)| (b == b'\n').then_some(i + 1)),
+    );
+    for d in snapshot(file, bytes, config)
+        .map_err(io::Error::other)?
+        .declarations
+    {
+        let name = match d.parent {
+            Some(i) => format!("{}::{}", names[i], d.name),
+            None => d.name,
         };
         names.push(name.clone());
-        let n=seen.entry((d.kind.clone(),name.clone())).or_insert(0);
-        *n+=1;
-        let start=lines.get(d.start_line.saturating_sub(1)).copied().unwrap_or(bytes.len());
-        let end=lines.get(d.end_line).copied().unwrap_or(bytes.len());
-        result.insert((name,d.kind,*n),(d.start_line,&bytes[start..end.max(start)]));
+        let n = seen.entry((d.kind.clone(), name.clone())).or_insert(0);
+        *n += 1;
+        let start = lines
+            .get(d.start_line.saturating_sub(1))
+            .copied()
+            .unwrap_or(bytes.len());
+        let end = lines.get(d.end_line).copied().unwrap_or(bytes.len());
+        result.insert(
+            (name, d.kind, *n),
+            (d.start_line, &bytes[start..end.max(start)]),
+        );
     }
     Ok(result)
 }
 
 /// Compare HEAD with the combined index and working tree. Ignore pure line shifts.
-pub fn diff(seeds:&[String],config:&TreePlusConfig)->io::Result<Vec<Record>>{
-    let cwd=std::env::current_dir()?;
-    let ignore=IgnorePatterns::new(parse_ignore(&config.ignore,config.override_ignore));
-    let mut results=Vec::new();
-    let mut visited=HashSet::new();
-    let mut seeds=seeds.to_owned();
-    if seeds.is_empty(){seeds.push(".".into());}
+pub fn diff(seeds: &[String], config: &TreePlusConfig) -> io::Result<Vec<Record>> {
+    let cwd = std::env::current_dir()?.canonicalize()?;
+    let ignore = IgnorePatterns::new(parse_ignore(&config.ignore, config.override_ignore));
+    let mut results = Vec::new();
+    let mut visited = HashSet::new();
+    let mut seeds = seeds.to_owned();
+    if seeds.is_empty() {
+        seeds.push(".".into());
+    }
     for seed in seeds {
-        let scope=Path::new(&seed).canonicalize()?;
-        let dir=if scope.is_dir(){&scope}else{scope.parent().unwrap()};
-        let raw=git(dir,&["rev-parse","--show-toplevel"])?;
-        let root=path(raw.strip_suffix(b"\n").unwrap_or(&raw));
-        let entries=git(&root,&["status","--porcelain=v1","-z","--untracked-files=all","--no-renames","--ignore-submodules=all"])?;
-        for entry in entries.split(|&b|b==0).filter(|s|s.len()>3){
-            let rel=path(&entry[3..]);
-            let file=root.join(&rel);
-            if !file.canonicalize().unwrap_or_else(|_|file.clone()).starts_with(&scope) || ignore.matches_path(&rel) || file.is_symlink() || !visited.insert(file.clone()) {continue;}
-            let old=if matches!(entry[0],b'A'|b'?')||entry[1]==b'A'{Vec::new()}else{
-                let spec=format!("HEAD:{}",rel.to_str().ok_or_else(||io::Error::other("non-UTF8 git filename"))?.replace(std::path::MAIN_SEPARATOR,"/"));
-                let size=git(&root,&["cat-file","-s",&spec])?;
-                if String::from_utf8_lossy(&size).trim().parse::<usize>().unwrap_or(usize::MAX)>16*1024*1024{
-                    eprintln!("tprs: skipped oversized git blob");continue;
+        let scope = Path::new(&seed).canonicalize()?;
+        let dir = if scope.is_dir() {
+            &scope
+        } else {
+            scope.parent().unwrap()
+        };
+        let raw = git(dir, &["rev-parse", "--show-toplevel"])?;
+        let root = path(raw.strip_suffix(b"\n").unwrap_or(&raw)).canonicalize()?;
+        let entries = git(
+            &root,
+            &[
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=all",
+                "--no-renames",
+                "--ignore-submodules=all",
+            ],
+        )?;
+        for entry in entries.split(|&b| b == 0).filter(|s| s.len() > 3) {
+            let rel = path(&entry[3..]);
+            let file = root.join(&rel);
+            if !file
+                .canonicalize()
+                .unwrap_or_else(|_| file.clone())
+                .starts_with(&scope)
+                || ignore.matches_path(&rel)
+                || file.is_symlink()
+                || !visited.insert(file.clone())
+            {
+                continue;
+            }
+            let old = if matches!(entry[0], b'A' | b'?') || entry[1] == b'A' {
+                Vec::new()
+            } else {
+                let spec = format!(
+                    "HEAD:{}",
+                    rel.to_str()
+                        .ok_or_else(|| io::Error::other("non-UTF8 git filename"))?
+                        .replace(std::path::MAIN_SEPARATOR, "/")
+                );
+                let size = git(&root, &["cat-file", "-s", &spec])?;
+                if String::from_utf8_lossy(&size)
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap_or(usize::MAX)
+                    > 16 * 1024 * 1024
+                {
+                    eprintln!("tprs: skipped oversized git blob");
+                    continue;
                 }
-                git(&root,&["cat-file","blob",&spec])?
+                git(&root, &["cat-file", "blob", &spec])?
             };
-            let new=if file.is_file(){read_source(&file)?}else{Vec::new()};
-            let mut before=symbols(&file,&old,config)?;
-            let after=symbols(&file,&new,config)?;
-            let mut add=|name:String,line:usize,kind:&str|results.push(Record{path:display_path(&file.to_string_lossy(),&cwd),line,source:String::new(),kind:kind.into(),target:name});
-            for (key,(line,body)) in after{
-                match before.remove(&key){
-                    None=>add(key.0,line,"added"),
-                    Some((_,old)) if old!=body=>add(key.0,line,"modified"),
-                    _=>{}
+            let new = if file.is_file() {
+                read_source(&file)?
+            } else {
+                Vec::new()
+            };
+            if old.iter().chain(&new).take(1024).any(|&b| b == 0) {
+                continue;
+            }
+            let mut before = symbols(&file, &old, config)?;
+            let after = symbols(&file, &new, config)?;
+            let mut add = |name: String, line: usize, kind: &str| {
+                results.push(Record {
+                    path: display_path(&file.to_string_lossy(), &cwd),
+                    line,
+                    source: String::new(),
+                    kind: kind.into(),
+                    target: name,
+                })
+            };
+            for (key, (line, body)) in after {
+                match before.remove(&key) {
+                    None => add(key.0, line, "added"),
+                    Some((_, old)) if old != body => add(key.0, line, "modified"),
+                    _ => {}
                 }
             }
-            for ((name,_,_),(line,_)) in before{add(name,line,"removed");}
+            for ((name, _, _), (line, _)) in before {
+                add(name, line, "removed");
+            }
         }
     }
     Ok(results)

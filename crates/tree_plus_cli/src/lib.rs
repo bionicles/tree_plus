@@ -7,6 +7,8 @@
 mod agent;
 mod changed;
 mod deps;
+mod graph;
+mod mcp;
 use std::io::{self, Write};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -26,6 +28,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
     about = "A `tree` util enhanced with tokens, lines, and components.",
     after_help = format!("v({VERSION}) --- https://github.com/bionicles/tree_plus/blob/main/README.md"),
 )]
+#[command(group(clap::ArgGroup::new("analysis").conflicts_with_all(["stats","concise","find","kind","deps"])))]
 struct Cli {
     /// Patterns to ignore, in quotes: -i "*.java"
     #[arg(short = 'i', long = "ignore")]
@@ -100,7 +103,7 @@ struct Cli {
     )]
     kind: Vec<String>,
 
-    /// Cap agent output in estimated tokens (four characters each).
+    /// Cap output in tokens using the selected counter (default estimate).
     #[arg(long,value_name="TOKENS",conflicts_with_all=["json","stats"])]
     budget: Option<usize>,
 
@@ -144,6 +147,28 @@ struct Cli {
     /// does not need regex timeouts).
     #[arg(long = "timeout")]
     timeout: Option<f64>,
+
+    /// Rank compact declaration records by name, path and local references.
+    #[arg(long, group = "analysis")]
+    rank: Option<String>,
+    /// List lexical reference sites for a symbol.
+    #[arg(long, group = "analysis")]
+    references: Option<String>,
+    /// List possible calls to indexed names.
+    #[arg(long, group = "analysis")]
+    calls: bool,
+    /// Trace direct and indirect users of a symbol.
+    #[arg(long, group = "analysis")]
+    impact: Option<String>,
+    /// Compare declarations under literal paths with Git HEAD.
+    #[arg(long,group="analysis",conflicts_with_all=["changed","glob","watch"])]
+    diff: bool,
+    /// Serve read-only repository tools over MCP stdio.
+    #[arg(long,group="analysis",conflicts_with_all=["watch","json","budget","changed","agent"])]
+    mcp: bool,
+    /// Poll every second with cached outlines. Emit only changed maps.
+    #[arg(long,conflicts_with_all=["concise","stats","changed"])]
+    watch: bool,
 
     /// Paths or globs to map.
     paths: Vec<String>,
@@ -193,10 +218,11 @@ fn run() -> io::Result<()> {
         find: cli.find.clone(),
         kinds: cli.kind.clone(),
     };
-    let agent = cli.agent
+    let agent = (cli.watch && !cli.json)
+        || cli.agent
         || cli.budget.is_some()
         || (query.active() || cli.deps) && !cli.json && !cli.stats;
-    let cache = if cli.cache || cli.cache_dir.is_some() {
+    let cache = if cli.watch || cli.cache || cli.cache_dir.is_some() {
         let dir = cli
             .cache_dir
             .clone()
@@ -262,7 +288,48 @@ fn run() -> io::Result<()> {
     let _ = cli.timeout; // compatibility no-op
     let _ = cli.syntax; // plain-text output; highlighting deferred
 
-    let mut root = from_seeds(&cli.paths, &config);
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    if cli.mcp {
+        return mcp::serve(&cli.paths, &config, &mut out);
+    }
+    if cli.diff {
+        let records = changed::diff(&cli.paths, &config)?;
+        graph::render(records, &config, cli.budget, cli.json, &mut out)?;
+        return out.flush();
+    }
+    let analysis =
+        cli.rank.is_some() || cli.references.is_some() || cli.impact.is_some() || cli.calls;
+    let mut config = config;
+    if analysis {
+        config.output = Output::Json;
+    }
+    if cli.watch {
+        let mut last = None;
+        loop {
+            let mut frame = Vec::new();
+            scan(&cli, &config, agent, Instant::now(), &mut frame)?;
+            if last.as_ref() != Some(&frame) {
+                if !cli.json {
+                    writeln!(out, "---")?;
+                }
+                out.write_all(&frame)?;
+                out.flush()?;
+                last = Some(frame);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    }
+    scan(&cli, &config, agent, start, &mut out)
+}
+
+fn scan(
+    cli: &Cli,
+    config: &TreePlusConfig,
+    agent: bool,
+    start: Instant,
+    mut out: impl Write,
+) -> io::Result<()> {
+    let mut root = from_seeds(&cli.paths, config);
     if cli.deps {
         deps::resolve(&mut root);
     }
@@ -280,9 +347,25 @@ fn run() -> io::Result<()> {
     }
 
     let width = terminal_width();
-    let mut out = io::BufWriter::new(io::stdout().lock());
+    let query = cli
+        .rank
+        .as_deref()
+        .map(graph::Query::Rank)
+        .or_else(|| cli.references.as_deref().map(graph::Query::References))
+        .or_else(|| cli.impact.as_deref().map(graph::Query::Impact))
+        .or_else(|| cli.calls.then_some(graph::Query::Calls));
+    if let Some(query) = query {
+        graph::render(
+            graph::records(&root, query)?,
+            config,
+            cli.budget,
+            cli.json,
+            &mut out,
+        )?;
+        return out.flush();
+    }
     if agent {
-        agent::render(&root, &config, cli.budget, &mut out)?;
+        agent::render(&root, config, cli.budget, &mut out)?;
         return out.flush();
     }
     let stats = cli.stats.then(|| root.declaration_stats());

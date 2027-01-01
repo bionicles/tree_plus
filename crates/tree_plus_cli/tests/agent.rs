@@ -602,53 +602,119 @@ fn language_specific_visibility_and_recovery() {
 
 #[test]
 fn relationships_ranking_and_impact() {
-    let r=Repo::new();
-    r.put("api.rs","pub fn entry() { middle(); }\n");
-    r.put("logic.rs","fn middle() {\n // leaf()\n let note = \"leaf()\";\n leaf();\n}\n");
-    r.put("util.rs","fn leaf() {}\n");
-    assert_eq!(r.run(&["--references","leaf"]).0,"logic.rs:4\tmiddle\tcall\tleaf\n");
-    assert_eq!(r.run(&["--calls"]).0,"api.rs:1\tentry\tcall\tmiddle\nlogic.rs:4\tmiddle\tcall\tleaf\n");
-    assert_eq!(r.run(&["--impact","leaf"]).0,"logic.rs:4\tmiddle\tcall\tleaf\napi.rs:1\tentry\tcall\tmiddle\n");
-    assert!(r.run(&["--rank","leaf"]).0.starts_with("util.rs:1\tfn\tleaf"));
-    assert_eq!(r.json(&["--json","--calls"])["records"][1]["target"],"leaf");
-    assert!(r.run(&["--rank","leaf","--budget","1"]).0.is_empty());
+    let r = Repo::new();
+    r.put("api.rs", "pub fn entry() { middle(); }\n");
+    r.put(
+        "logic.rs",
+        "fn middle() {\n // leaf()\n let note = \"leaf()\";\n leaf();\n}\n",
+    );
+    r.put("util.rs", "fn leaf() {}\n");
+    assert_eq!(
+        r.run(&["--references", "leaf"]).0,
+        "logic.rs:4\tmiddle\tcall\tleaf\n"
+    );
+    assert_eq!(
+        r.run(&["--calls"]).0,
+        "api.rs:1\tentry\tcall\tmiddle\nlogic.rs:4\tmiddle\tcall\tleaf\n"
+    );
+    assert_eq!(
+        r.run(&["--impact", "leaf"]).0,
+        "logic.rs:4\tmiddle\tcall\tleaf\napi.rs:1\tentry\tcall\tmiddle\n"
+    );
+    assert!(r
+        .run(&["--rank", "leaf"])
+        .0
+        .starts_with("util.rs:1\tfn\tleaf"));
+    assert_eq!(
+        r.json(&["--json", "--calls"])["records"][1]["target"],
+        "leaf"
+    );
+    assert!(r.run(&["--rank", "leaf", "--budget", "1"]).0.is_empty());
 }
 #[test]
-fn diff_accounts_for_body_edits_removed_files_and_untracked_files(){
-    let r=Repo::new();
+fn diff_accounts_for_body_edits_removed_files_and_untracked_files() {
+    let r = Repo::new();
     r.git(&["init"]);
-    r.put("one.rs","fn same() {}\nfn edit() { old(); }\n");
-    r.put("two.rs","fn gone() {}");
-    r.git(&["add","."]);
-    r.git(&["commit","-m","before"]);
-    r.put("one.rs","fn same() {}\nfn edit() { new(); }\n");
+    r.put("one.rs", "fn same() {}\nfn edit() { old(); }\n");
+    r.put("two.rs", "fn gone() {}");
+    r.git(&["add", "."]);
+    r.git(&["commit", "-m", "before"]);
+    r.put("one.rs", "fn same() {}\nfn edit() { new(); }\n");
     fs::remove_file(r.0.join("two.rs")).unwrap();
-    r.put("three.rs","fn fresh() {}");
-    let out=r.run(&["--diff"]).0;
-    for s in ["modified\tedit","removed\tgone","added\tfresh"]{assert!(out.contains(s),"{out}");}
+    r.put("three.rs", "fn fresh() {}");
+    let out = r.run(&["--diff"]).0;
+    for s in ["modified\tedit", "removed\tgone", "added\tfresh"] {
+        assert!(out.contains(s), "{out}");
+    }
     assert!(!out.contains("same"));
 }
 
 #[test]
-fn mcp_stdio_handles_requests_and_limits_scope(){
-    use std::{io::Write,process::Stdio};
-    let r=Repo::new();
-    r.put("src/main.rs","fn inside() {}");
-    r.put("other.rs","fn outside() {}");
-    let mut p=Command::new(env!("CARGO_BIN_EXE_tprs")).current_dir(&r.0).args(["--mcp","src"]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+fn mcp_stdio_handles_requests_and_limits_scope() {
+    use std::{io::Write, process::Stdio};
+    let r = Repo::new();
+    r.put("src/main.rs", "fn inside() {}");
+    r.put("other.rs", "fn outside() {}");
+    let mut p = Command::new(env!("CARGO_BIN_EXE_tprs"))
+        .current_dir(&r.0)
+        .args(["--mcp", "src"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
     p.stdin.take().unwrap().write_all(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
 {"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"repository_map","arguments":{}}}
 {"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"repository_map","arguments":{"path":".."}}}
 "#).unwrap();
-    let out=p.wait_with_output().unwrap();
+    let out = p.wait_with_output().unwrap();
     assert!(out.status.success());
-    let responses:Vec<Value>=String::from_utf8(out.stdout).unwrap().lines().map(|s|serde_json::from_str(s).unwrap()).collect();
-    assert_eq!(responses.len(),4);
-    assert_eq!(responses[0]["result"]["protocolVersion"],"2025-06-18");
-    assert_eq!(responses[1]["result"]["tools"][0]["name"],"repository_map");
-    let text=responses[2]["result"]["content"][0]["text"].as_str().unwrap();
+    let responses: Vec<Value> = String::from_utf8(out.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(responses.len(), 4);
+    assert_eq!(responses[0]["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(responses[1]["result"]["tools"][0]["name"], "repository_map");
+    let text = responses[2]["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap();
     assert!(text.contains("inside") && !text.contains("outside"));
-    assert_eq!(responses[3]["error"]["code"],-32602);
+    assert_eq!(responses[3]["error"]["code"], -32602);
+}
+
+#[test]
+fn watch_refreshes_on_edit() {
+    use std::{
+        io::{BufRead, BufReader},
+        process::Stdio,
+        sync::mpsc,
+        time::Duration,
+    };
+    let r = Repo::new();
+    r.put("item.rs", "fn before() {}");
+    let mut p = Command::new(env!("CARGO_BIN_EXE_tprs"))
+        .current_dir(&r.0)
+        .args(["--watch", "--json", "--cache-dir", "cache"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = p.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let first = rx.recv_timeout(Duration::from_secs(10));
+    r.put("item.rs", "fn update() {}");
+    let second = rx.recv_timeout(Duration::from_secs(10));
+    let _ = p.kill();
+    p.wait().unwrap();
+    assert!(first.unwrap().contains("before"));
+    assert!(second.unwrap().contains("update"));
 }
