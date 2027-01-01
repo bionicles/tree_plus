@@ -37,7 +37,7 @@ pub struct TreePlusConfig {
     pub changed: Option<std::collections::HashSet<std::path::PathBuf>>,
     pub cache: Option<std::sync::Arc<crate::cache::Cache>>,
     pub outline: crate::extract::outline::Options,
-    /// Tokenizer (only `Wc` is supported in the Rust port).
+    /// Token counter for source files and agent budgets.
     pub tokenizer: TokenizerName,
     /// Compatibility switch for callers of the original plain-text renderer.
     pub syntax: bool,

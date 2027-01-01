@@ -1,0 +1,7 @@
+# Rust prereleases
+
+1. Bump the workspace version and the exact CLI dependency on `tree_plus_core` together. Update Cargo.lock and add a matching second-level version heading in CHANGELOG.md.
+2. From a clean checkout run `cargo test --locked --workspace --all-features`, `cargo clippy --locked --workspace --all-targets --all-features -- -D warnings` and `cargo package --locked --workspace`. Cargo stages both crates together so the CLI can resolve the unpublished core. Inspect both archives for README.md and LICENSE. Integration tests use checkout-only fixtures.
+3. After CI passes, tag the approved commit with its version prefixed by `v`. Push that tag. The prerelease workflow accepts alpha, beta and rc tags. It checks the version and changelog, tests and smoke-tests both executables on three platforms, then publishes a GitHub prerelease with SHA256SUMS. Verify downloaded assets with `sha256sum -c SHA256SUMS` in the download directory.
+4. With an authorized crates.io publisher, run `cargo publish --locked --workspace --dry-run` and then `cargo publish --locked --workspace`. Confirm both packages were indexed, then verify a fresh `cargo install --locked tree_plus --version 2.0.0-alpha.1 --bin tprs` using the released version. Never put a registry token in source control or a command line.
+5. Update the Homebrew formula with the released version and checksums. Keep prebuilt binaries and registry releases independently verifiable.

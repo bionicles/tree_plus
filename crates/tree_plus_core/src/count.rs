@@ -20,9 +20,29 @@ pub struct TokenLineCount {
 pub enum TokenizerName {
     #[default]
     Wc,
-    /// Recognized but unsupported in the Rust port; selecting it is an
-    /// explicit error per the port requirements.
     Gpt4o,
+    Cl100k,
+}
+
+impl TokenizerName {
+    /// Encode literal source text. Never treat user text as special BPE tokens.
+    pub fn count(self, s: &str) -> usize {
+        match self {
+            Self::Wc => s.chars().count() / 4,
+            Self::Gpt4o => tiktoken_rs::o200k_base_singleton().count_ordinary(s),
+            Self::Cl100k => tiktoken_rs::cl100k_base_singleton().count_ordinary(s),
+        }
+    }
+
+    pub fn count_bytes(self, bytes: &[u8]) -> TokenLineCount {
+        if self == Self::Wc {
+            return count_tokens_lines_bytes(bytes);
+        }
+        TokenLineCount {
+            n_lines: bytes.iter().filter(|&&b| b == b'\n').count() as u64,
+            n_tokens: self.count(&String::from_utf8_lossy(bytes)) as u64,
+        }
+    }
 }
 
 /// Extensions whose contents are never counted (legacy `extensions_not_to_count`).

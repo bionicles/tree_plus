@@ -41,7 +41,7 @@ Vue and Svelte use the existing JavaScript, JSX, TypeScript and TSX parsers
 for inline script blocks. The parser preserves file line numbers across blocks.
 It skips template markup, styles, external script files and unknown script languages.
 
-The other additions use line scanners. They report one declaration per line
+C# and HTML use Tree-sitter. The other additions use line scanners. They report one declaration per line
 at most, with flat names and header ranges. Some parameter lists continue
 up to 32 lines and 8 KiB of lookahead. They can miss split declarations or
 match text inside strings and comments. They do not validate syntax.

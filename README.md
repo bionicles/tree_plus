@@ -1,17 +1,25 @@
 # Tree Plus
 
-#### **Ever hit context limits prompting LLMs with code?**
-**If so, you could benefit from `tree_plus`, a `tree` util enhanced with tokens, lines, and components.**
+[![Rust CI](https://github.com/bionicles/tree_plus/actions/workflows/rust.yml/badge.svg)](https://github.com/bionicles/tree_plus/actions/workflows/rust.yml)
+[MIT or Apache-2.0](LICENSE)
 
-### Use `tree_plus` to ...:
-- **Summarize huge codebases easily**
-- **Autogenerate API documentation**
-- **Create ideal LLM prompts**
+Map a repository, find a symbol, and send a bounded outline to a coding agent.
+The Rust CLI runs locally. Use `tprs` alongside the [Python CLI](#python-cli)
+or install both Rust binaries to also get `tree_plus`.
 
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-brightgreen)](https://choosealicense.com/licenses/)
-[![Docs](https://img.shields.io/badge/docs-README-blue)](https://github.com/bionicles/tree_plus/blob/main/README.md)
-[![Linux & MacOS](https://github.com/bionicles/tree_plus/actions/workflows/unix.yml/badge.svg)](https://github.com/bionicles/tree_plus/actions/workflows/unix.yml)
-[![Microsoft](https://github.com/bionicles/tree_plus/actions/workflows/microsoft.yml/badge.svg)](https://github.com/bionicles/tree_plus/actions/workflows/microsoft.yml)
+## Install
+
+Install from GitHub with a Rust toolchain and a C/C++ compiler.
+
+```sh
+cargo install --locked --git https://github.com/bionicles/tree_plus --bin tprs tree_plus
+tprs --agent --budget 2000 .
+tprs --find main .
+tprs --json --stats . > /tmp/tree-map.json
+```
+
+See [releases](https://github.com/bionicles/tree_plus/releases) for downloadable
+builds and the [changelog](CHANGELOG.md) for changes.
 
 ## Map a codebase with Rust
 
@@ -64,10 +72,13 @@ tests/tier1/items.rs
   `function` includes methods and common language aliases. `test` recognizes
   Rust test attributes, Python and Swift naming conventions, Go test and
   benchmark names, Java/Kotlin annotations and JS/TS test calls.
-- `--budget N` caps stdout at **4 × N Unicode characters**, including paths,
-  spaces and newlines. This uses the existing token estimate. Actual model
-  token counts vary. Output stops before a partial record and reports
-  truncation on stderr. The budget applies to agent text only.
+- `--budget N` stops before a partial agent record. By default it allows
+  four Unicode characters per token, including paths and newlines. Use
+  `-t` or `-T o200k_base` for GPT-4o, or `-T cl100k_base` for GPT-4.
+  Encodings run offline and count ordinary source text. The agent charges
+  each output line including its newline. Chat wrappers are excluded.
+- Review maps before sharing. The CLI redacts common credential assignments
+  and token formats before caching. Ignore sensitive paths explicitly with `-i`.
 - `--deps` (alias `--imports`) includes static imports, includes and manifest
   dependencies. A local target appears after `->` when a candidate file
   exists. JSON exposes `outline.imports` with module, range and optional
@@ -95,6 +106,8 @@ SQLite schema entries have no source line numbers.
 | Source | What appears in an outline | How `--public` selects declarations |
 |---|---|---|
 | Rust | Traits, impls, generics, functions, types, enum variants, fields, macros and re-exports | Unrestricted `pub`, exported macros and inherited trait or enum members. Impls account for private types and traits in the same scope. |
+| C# | Types, fields, members, delegates and namespaces | Public members of visible types, including implicit interface members and enum cases. |
+| HTML | Titles, headings and named landmarks | All entries. |
 | Python and stubs | Decorated and async definitions, nested functions, type aliases, annotated fields and constants | Literal `__all__` where present, otherwise underscore conventions. Includes public class methods and special methods. |
 | TypeScript and TSX | Declaration files, overloads, namespaces, interfaces, types, enums, decorators and components | Exports, global ambient declarations and visible members. Private and protected members are hidden. |
 | JavaScript and JSX | ES modules, CommonJS, classes, object methods, arrow functions and React wrappers | Direct exports and local named export lists. Private `#` members are hidden. |
@@ -123,7 +136,7 @@ GraphQL and protobuf fields, Makefile and Justfile targets, requirements and
 environment keys. JSON objects, TOML and YAML show selected keys with source
 locations. CSV and JSONL report header fields from the first line.
 
-`--json` emits one object containing `tree` and optionally `stats`, without
+`--json` emits one object containing `schema_version` (currently 1), `tree` and optionally `stats`, without
 terminal wrapping or a footer. Walk `subtrees` to each file's `path`.
 `outline.declarations` contains full signatures, names, kinds, line ranges,
 visibility, trust markers and a zero-based `parent` index into that file's
@@ -153,8 +166,7 @@ the entire body in each source range, and includes alternative preprocessor
 branches without evaluating a kernel configuration. Local macros, declarations
 inside functions and symbols generated by arbitrary macros can be absent.
 `recovered` concerns the parsed outline, so a false value does not validate
-the original function bodies. Files above the existing one-million-token
-limit still skip extraction. For memory-sensitive scans, use `--stats`
+the original function bodies. Files above one million tokens skip extraction. Source reads stop at 16 MiB per file. For memory-sensitive scans, use `--stats`
 alone or reduce `RAYON_NUM_THREADS`. JSON retains all selected declarations.
 See [kernel benchmarks and checks](docs/performance.md#linux-v615-c-outlines).
 
