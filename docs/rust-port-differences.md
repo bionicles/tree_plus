@@ -44,9 +44,9 @@ cargo install --path crates/tree_plus_cli                   # both binaries
 
 ## Behavioral differences
 
-5. **Tokenizers.** Only the default word-count tokenizer (`wc`: tokens =
-   characters / 4) is implemented. `-t` / `-T gpt4o` produce an explicit
-   error instead of importing tiktoken. (`-T wc` is accepted.)
+5. **Tokenizers.** The default remains one token per four characters.
+   `-t` uses o200k_base and `-T cl100k_base` selects the GPT-4 encoding.
+   The Rust CLI includes both encodings for offline use.
 
 6. **Web modes are deferred.** URL seeds, `--yc`/`--hn`, `-m`, and
    `-l` are not implemented; Rust uses `-n` for declaration line ranges. Local

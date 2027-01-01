@@ -384,3 +384,95 @@ priv fn message() -> str {
         "{tests}"
     );
 }
+
+#[test]
+fn csharp_public_respects_containing_types_and_implicit_access() {
+    let repo = Repo::new();
+    repo.put(
+        "Api.cs",
+        r#"namespace Demo;
+public class Vault {
+    void Hidden() {}
+    public void Shown() {}
+    class Inner { public void HiddenToo() {} }
+}
+class Internal { public void AlsoHidden() {} }
+public interface IApi { void Fetch(); private void Local() {} }
+"#,
+    );
+    let public = repo.json(&["--json", "--public", "Api.cs"]);
+    let items = public["tree"]["outline"]["declarations"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|d| d["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Demo", "Vault", "Shown", "IApi", "Fetch"]
+    );
+    assert_eq!(items[2]["parent"], 1);
+}
+
+#[test]
+fn html_handles_inline_nested_markup_comments_and_raw_text() {
+    let repo = Repo::new();
+    repo.put(
+        "page.html",
+        r#"<h1>One</h1><h2>Two <em>words</em></h2>
+<!-- <h2>Fake</h2> --><script>let fake="<h3>Phantom</h3>";</script>
+<style>/* <h1>Skip</h1> */</style><main id="app"><h4>Last</h4></main>"#,
+    );
+    let result = repo.json(&["--json", "page.html"]);
+    let items = result["tree"]["outline"]["declarations"]
+        .as_array()
+        .unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|d| d["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["One", "Two words", "app", "Last"]
+    );
+    assert_eq!(items[3]["start_line"], 3);
+}
+
+#[test]
+fn exact_token_counts_and_versioned_json() {
+    let repo = Repo::new();
+    repo.put("sample.txt", "お誕生日おめでとう");
+    for (model, expected) in [("gpt-4o", 8), ("cl100k_base", 9)] {
+        let result = repo.json(&["--json", "-T", model, "sample.txt"]);
+        assert_eq!(result["schema_version"], 1);
+        assert_eq!(result["tree"]["token_count"], expected);
+    }
+}
+
+#[test]
+fn sensitive_defaults_and_markers_stay_out_of_maps_and_cache() {
+    let repo = Repo::new();
+    repo.put("entry.py", "def connect(api_key='test-canary-secret'):\n    pass\n# TODO: password=test-canary-secret\n");
+    for flag in ["--json", "--agent", "--signatures", "--names"] {
+        let (out, err) = repo.run(&[flag, "--cache-dir", "cache", "entry.py"]);
+        assert!(out.contains("connect"));
+        assert!(!out.contains("test-canary-secret") && !err.contains("test-canary-secret"));
+    }
+    for entry in fs::read_dir(repo.0.join("cache")).unwrap().flatten() {
+        if entry.path().is_file() {
+            assert!(!String::from_utf8_lossy(&fs::read(entry.path()).unwrap())
+                .contains("test-canary-secret"));
+        }
+    }
+}
+
+#[test]
+fn skips_oversized_sources_before_allocating() {
+    let repo = Repo::new();
+    let f = fs::File::create(repo.0.join("huge.rs")).unwrap();
+    f.set_len(20 * 1024 * 1024).unwrap();
+    let report = repo.json(&["--json", "huge.rs"]);
+    assert!(report["tree"]["diagnostic"]
+        .as_str()
+        .unwrap()
+        .contains("byte limit"));
+}

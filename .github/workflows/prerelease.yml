@@ -1,0 +1,83 @@
+name: Rust prerelease
+on:
+  push:
+    tags: ['v*-alpha.*', 'v*-beta.*', 'v*-rc.*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    env:
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+      CARGO_PROFILE_TEST_DEBUG: 0
+    steps:
+      - name: Preserve fixture bytes
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify release
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --workspace --all-features
+          cargo build --locked --release -p tree_plus --bins
+          version=$(target/release/tprs --version)
+          test "v$version" = "$GITHUB_REF_NAME"
+          test "$version" = "$(target/release/tree_plus --version)"
+          grep -Fqx "## $version" CHANGELOG.md
+          target/release/tprs --json --find main crates > smoke.json
+          grep -q '"schema_version":1' smoke.json
+      - name: Package CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          name="tree_plus-$GITHUB_REF_NAME-$host"
+          mkdir -p "$name" dist
+          cp README.md LICENSE CHANGELOG.md "$name/"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cp target/release/{tree_plus,tprs}.exe "$name/"
+            7z a "dist/$name.zip" "$name"
+          else
+            cp target/release/{tree_plus,tprs} "$name/"
+            tar -czf "dist/$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries-${{ matrix.runner }}
+          path: dist/*
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: binaries-*
+          merge-multiple: true
+          path: dist
+      - name: Publish immutable prerelease assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum tree_plus-* > SHA256SUMS)
+          test "$(wc -l < dist/SHA256SUMS)" -eq 3
+          awk -v version="${GITHUB_REF_NAME#v}" '/^## / {if (active) exit; active=($2==version)} active' CHANGELOG.md > notes.md
+          test -s notes.md
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Tree Plus $GITHUB_REF_NAME" --notes-file notes.md dist/*

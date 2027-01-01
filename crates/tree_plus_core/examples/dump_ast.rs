@@ -26,6 +26,8 @@ fn main() {
         ".json" => tree_sitter_json::LANGUAGE.into(),
         ".toml" => tree_sitter_toml_ng::LANGUAGE.into(),
         ".yml" | ".yaml" => tree_sitter_yaml::LANGUAGE.into(),
+        ".cs" => tree_sitter_c_sharp::LANGUAGE.into(),
+        ".html" => tree_sitter_html::LANGUAGE.into(),
         ".java" => tree_sitter_java::LANGUAGE.into(),
         ".kt" | ".kts" => tree_sitter_kotlin_ng::LANGUAGE.into(),
         ".swift" => tree_sitter_swift::LANGUAGE.into(),

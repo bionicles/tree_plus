@@ -49,15 +49,6 @@ fn detect(ext: &str, source: &str) -> Option<(&'static str, Rules)> {
                 "function" => r"(?:(?:public|private|protected|abstract)\s+)?def\s+([\w.:?!+=\[\]-]+)"
             },
         ),
-        ".cs" => (
-            "csharp",
-            rules! {
-                "" => r"(?:(?:public|internal|private|abstract|sealed|partial|static|readonly|file|protected|ref|new)\s+)*(namespace|class|struct|interface|record|enum)\s+(?:(?:class|struct)\s+)?([\w.]+)",
-                "method" => r"(?:(?:public|private|protected|internal|partial|static|virtual|abstract|override|async|sealed|extern|unsafe|new)\s+)*(?:[\w.?\[\]]+(?:<[\w., ?<>\[\]]+>)?\s+)(\w+)(?:<[^>]+>)?\s*\(",
-                "property" => r"(?:\w+\s+)*[\w.?\[\]<>]+\s+(\w+)\s*\{\s*(?:get|set|init)\b",
-                "constructor" => r"(?:public|internal|private|protected)\s+(\w+)\s*\("
-            },
-        ),
         ".jl" => (
             "julia",
             rules! {
@@ -242,13 +233,6 @@ fn detect(ext: &str, source: &str) -> Option<(&'static str, Rules)> {
                 "" => r"(?:@\w+(?:\([^)]*\))?\s*)*(struct|alias|override|const|var)(?:<[^>]+>)?\s+(\w+)"
             },
         ),
-        ".html" | ".htm" => (
-            "html",
-            rules! {
-                "heading" => r"(?i).*?<(?:title|h[1-6])(?:\s[^>]*)?>([^<]+)<",
-                "landmark" => r#"(?i).*?<(?:form|main|nav|section|article|header|footer|aside|template)\b[^>]*\s(?:id|name)=["']([^"']+)"#
-            },
-        ),
         ".dart" => (
             "dart",
             rules! {
@@ -346,11 +330,10 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
         ..Default::default()
     };
     let comment = match language {
-        "html" => Some(("<!--", "-->")),
         "ocaml" | "fsharp" | "isabelle" | "wolfram" => Some(("(*", "*)")),
         "julia" => Some(("#=", "=#")),
         "lua" => Some(("--[[", "]]")),
-        "php" | "csharp" | "dart" | "scala" | "metal" | "glsl" | "wgsl" | "css" | "solidity"
+        "php" | "dart" | "scala" | "metal" | "glsl" | "wgsl" | "css" | "solidity"
         | "objective-c" | "terraform" | "hcl" | "sas" | "nix" => Some(("/*", "*/")),
         _ => None,
     };
@@ -388,7 +371,7 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
         }
         if matches!(
             language,
-            "dart" | "csharp" | "metal" | "glsl" | "objective-c" | "powershell"
+            "dart" | "metal" | "glsl" | "objective-c" | "powershell"
         ) && matches!(
             line.split([' ', '\t', '(']).next(),
             Some(
@@ -474,7 +457,7 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                 "tcl" if kind == "function" => {
                     line[..closing(line, left, right).unwrap_or(line.len())].to_owned()
                 }
-                "csharp" | "dart" if line.contains('(') => {
+                "dart" if line.contains('(') => {
                     let end = closing(line, left, right).unwrap_or(line.len());
                     let suffix = line[end..]
                         .split("=>")
@@ -488,11 +471,10 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                         .trim_end_matches(';')
                         .to_owned()
                 }
-                "html" => format!("{kind} {name}"),
                 "nix" => name.clone(),
-                "terraform" | "hcl" | "css" | "zig" | "wgsl" | "metal" | "glsl" | "csharp"
-                | "php" | "scala" | "powershell" | "solidity" | "dart" | "gleam" | "perl"
-                | "capnp" | "r" => line
+                "terraform" | "hcl" | "css" | "zig" | "wgsl" | "metal" | "glsl" | "php"
+                | "scala" | "powershell" | "solidity" | "dart" | "gleam" | "perl" | "capnp"
+                | "r" => line
                     .split('{')
                     .next()
                     .unwrap()
@@ -526,6 +508,15 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+fn probe(ext: &str, source: &str) -> Outline {
+    if let Some(lang) = super::treesitter::declarations::detect(ext, "", source) {
+        super::treesitter::declarations::extract(lang, source).unwrap()
+    } else {
+        extract(ext, source).unwrap()
+    }
 }
 
 #[cfg(test)]
@@ -573,7 +564,7 @@ mod tests {
                 vec!["ok"],
             ),
         ] {
-            let map = extract(ext, source).unwrap();
+            let map = probe(ext, source);
             assert_eq!(
                 map.declarations
                     .iter()
@@ -617,9 +608,6 @@ fn separate_arguments_from_bodies() {
             "proc run {\n x\n}",
         ),
     ] {
-        assert_eq!(
-            extract(ext, source).unwrap().declarations[0].signature,
-            want
-        );
+        assert_eq!(probe(ext, source).declarations[0].signature, want);
     }
 }

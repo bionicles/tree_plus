@@ -11,6 +11,8 @@ use tree_sitter::Node;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Language {
+    CSharp,
+    Html,
     Go,
     Java,
     Kotlin,
@@ -26,6 +28,8 @@ pub enum Language {
 pub fn detect(ext: &str, file: &str, source: &str) -> Option<Language> {
     use Language::*;
     Some(match ext {
+        ".cs" => CSharp,
+        ".html" | ".htm" => Html,
         ".go" => Go,
         ".java" => Java,
         ".kt" | ".kts" => Kotlin,
@@ -120,6 +124,8 @@ pub(crate) fn extract_map(
     use Language::*;
     let mut imports = Vec::new();
     let (language, grammar) = match lang {
+        CSharp => ("csharp", tree_sitter_c_sharp::LANGUAGE),
+        Html => ("html", tree_sitter_html::LANGUAGE),
         Go => ("go", tree_sitter_go::LANGUAGE),
         Java => ("java", tree_sitter_java::LANGUAGE),
         Kotlin => ("kotlin", tree_sitter_kotlin_ng::LANGUAGE),
@@ -162,6 +168,8 @@ pub(crate) fn extract_map(
         }
         let enclosing = parent.map(|i| &declarations[i]);
         let item = match lang {
+            CSharp => super::csharp::declaration(n, source, enclosing, &mut siblings),
+            Html => super::html::declaration(n, source),
             Go => super::go::declaration(n, source, enclosing, &mut siblings),
             Java => super::java::declaration(n, source, enclosing, &mut siblings),
             Kotlin => super::kotlin::declaration(n, source, enclosing),
@@ -263,6 +271,14 @@ pub(crate) fn extract_map(
         }
         // Skip executable code and initializers for file/member outlines.
         if match lang {
+            CSharp => matches!(
+                n.kind(),
+                "block" | "arrow_expression_clause" | "field_declaration" | "attribute_list"
+            ),
+            Html => matches!(
+                n.kind(),
+                "script_element" | "style_element" | "start_tag" | "end_tag"
+            ),
             Go => matches!(
                 n.kind(),
                 "block"

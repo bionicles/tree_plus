@@ -13,6 +13,7 @@ mod located;
 pub mod markdown;
 pub mod markers;
 pub mod outline;
+mod redact;
 pub mod simple;
 pub mod treesitter;
 
@@ -28,6 +29,22 @@ pub enum ExtractError {
 }
 
 pub type ExtractResult = Result<Vec<String>, ExtractError>;
+
+/// Bound allocation even if a file grows between metadata and read.
+pub(crate) fn read_source(path: &Path) -> std::io::Result<Vec<u8>> {
+    use std::io::{Error, Read};
+    const LIMIT: u64 = 16 * 1024 * 1024;
+    let f = std::fs::File::open(path)?;
+    if f.metadata()?.len() > LIMIT {
+        return Err(Error::other("skipped: source exceeds 16 MiB byte limit"));
+    }
+    let mut data = Vec::new();
+    f.take(LIMIT + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > LIMIT {
+        return Err(Error::other("skipped: source exceeds 16 MiB byte limit"));
+    }
+    Ok(data)
+}
 
 const BINARY_CHECK_SIZE: usize = 1024;
 
@@ -159,7 +176,7 @@ pub(crate) fn try_extract_components(
     let raw = match bytes {
         Some(raw) => raw,
         None if is_binary(path) => return Ok(Vec::new()),
-        None => std::fs::read(path)?,
+        None => read_source(path)?,
     };
     if is_binary_bytes(&raw[..raw.len().min(BINARY_CHECK_SIZE)]) {
         return Ok(Vec::new());
@@ -260,6 +277,7 @@ pub(crate) fn try_extract_components(
             if !config.dependencies {
                 data.imports.clear();
             }
+            redact::outline(data);
             if let Some((cache, key)) = cache {
                 cache.store(&key, data);
             }
@@ -293,6 +311,7 @@ pub(crate) fn try_extract_components(
         if matches!(config.output, Output::Both | Output::Text) {
             labels.extend(data.labels(opts, config.lean.annotate || ext != ".lean"));
         }
+        labels.iter_mut().for_each(redact::clean);
         *result = outline;
         return Ok(labels);
     }
@@ -347,10 +366,13 @@ pub(crate) fn try_extract_components(
 
     // markers skip exactly .txt and .md (legacy quirk: not .markdown/.mdx)
     if ext == ".txt" || ext == ".md" {
-        Ok(components)
+        let mut labels = components;
+        labels.iter_mut().for_each(redact::clean);
+        Ok(labels)
     } else {
         let mut total = markers::labels(&content, opts.line_numbers);
         total.extend(components);
+        total.iter_mut().for_each(redact::clean);
         Ok(total)
     }
 }

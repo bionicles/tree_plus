@@ -57,7 +57,19 @@ pub fn render(
     out: &mut impl Write,
 ) -> io::Result<()> {
     let cwd = std::env::current_dir()?;
-    let mut available = budget.unwrap_or(usize::MAX).saturating_mul(4);
+    let exact = config.tokenizer != tree_plus_core::TokenizerName::Wc;
+    let mut available = budget
+        .unwrap_or(usize::MAX)
+        .saturating_mul(if exact { 1 } else { 4 });
+    let cost_of = |s: &str| {
+        if budget.is_none() {
+            0
+        } else if exact {
+            config.tokenizer.count(&format!("{s}\n"))
+        } else {
+            s.chars().count() + 1
+        }
+    };
     let mut stack = vec![root];
     let mut seen = std::collections::HashSet::new();
     while let Some(node) = stack.pop() {
@@ -71,12 +83,8 @@ pub fn render(
         }
         let mut header = Some(path);
         let mut emit = |line: &str| -> io::Result<bool> {
-            let cost = header.as_ref().map_or(0, |p| p.chars().count() + 1)
-                + if line.is_empty() {
-                    0
-                } else {
-                    line.chars().count() + 1
-                };
+            let cost = header.as_ref().map_or(0, |p| cost_of(p))
+                + if line.is_empty() { 0 } else { cost_of(line) };
             if cost > available {
                 return Ok(false);
             }
@@ -168,6 +176,6 @@ pub fn render(
 }
 
 fn truncated() -> io::Result<()> {
-    eprintln!("tprs: output truncated at --budget (estimated tokens)");
+    eprintln!("tprs: output truncated at --budget");
     Ok(())
 }

@@ -76,7 +76,7 @@ fn glob_seed_pattern() {
 
 #[test]
 fn unsupported_tokenizer_errors_explicitly() {
-    let out = tree_plus(&["-t", "tests/path_to_test"]);
+    let out = tree_plus(&["-T", "unknown", "tests/path_to_test"]);
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("not supported"));

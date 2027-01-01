@@ -5,6 +5,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+readme.workspace = true
+include = ["src/**", "LICENSE", "Cargo.toml", "benches/**"]
+keywords = ["cli", "tree", "code", "outline", "llm"]
+categories = ["command-line-utilities", "development-tools"]
 
 [features]
 default = ["sqlite"]
@@ -33,6 +37,9 @@ tree-sitter-java.workspace = true
 tree-sitter-kotlin-ng.workspace = true
 tree-sitter-swift.workspace = true
 tree-sitter-bash.workspace = true
+tree-sitter-c-sharp = "0.25.2"
+tree-sitter-html = "0.23.2"
+tiktoken-rs = "0.12.2"
 tree-sitter-json = "0.24"
 tree-sitter-yaml = "0.7"
 tree-sitter-toml-ng = "0.7"

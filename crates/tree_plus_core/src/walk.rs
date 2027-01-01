@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rayon::prelude::*;
 
 use crate::config::TreePlusConfig;
-use crate::count::{count_tokens_lines_bytes, skip_counting};
+use crate::count::skip_counting;
 use crate::extract::try_extract_components;
 use crate::ignore::{filtered_globs, is_glob, parse_ignore, AmortizedGlobs, IgnorePatterns};
 use crate::model::{Category, TreePlus};
@@ -254,21 +254,27 @@ pub fn from_folder(
 
 /// Build a tree from a file (legacy `_from_file`).
 pub fn from_file(file_path: &Path, config: &TreePlusConfig) -> TreePlus {
-    let bytes = if skip_counting(file_path) {
-        None
-    } else {
-        std::fs::read(file_path).ok()
-    };
-    let counts = bytes
-        .as_deref()
-        .map(count_tokens_lines_bytes)
-        .unwrap_or_default();
     let name = file_path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_else(|| file_path.to_string_lossy().into_owned());
     let mut node = TreePlus::new(Category::File, name);
     node.path = Some(file_path.to_string_lossy().into_owned());
+    let bytes = if skip_counting(file_path) {
+        None
+    } else {
+        match crate::extract::read_source(file_path) {
+            Ok(bytes) => Some(bytes),
+            Err(err) => {
+                node.diagnostic = Some(err.to_string());
+                return node;
+            }
+        }
+    };
+    let counts = bytes
+        .as_deref()
+        .map(|bytes| config.tokenizer.count_bytes(bytes))
+        .unwrap_or_default();
     node.token_count = counts.n_tokens;
     node.line_count = counts.n_lines;
     if !config.concise {
