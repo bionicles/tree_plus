@@ -1,4 +1,5 @@
 """Linux benchmark. Without paths, enforce the CI limits on a generated corpus."""
+import argparse
 import os
 from pathlib import Path
 import re
@@ -9,9 +10,9 @@ import tempfile
 import time
 
 
-def benchmark(binary, path):
+def benchmark(binary, path, runs=3):
     times, peaks, counts = [], [], []
-    for _ in range(3):
+    for _ in range(runs):
         with tempfile.TemporaryFile() as out:
             start = time.monotonic()
             with subprocess.Popen([binary, "--stats", path], stdout=out,
@@ -49,7 +50,14 @@ def check(binary):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 2:
-        check(sys.argv[1])
-    for directory in sys.argv[2:]:
-        benchmark(sys.argv[1], directory)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary")
+    parser.add_argument("directories", nargs="*")
+    parser.add_argument("--runs", type=int, default=3, help="Scans per checkout (CI always uses three)")
+    args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
+    if not args.directories:
+        check(args.binary)
+    for directory in args.directories:
+        benchmark(args.binary, directory, args.runs)

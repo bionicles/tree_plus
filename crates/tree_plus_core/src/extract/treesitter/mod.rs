@@ -13,6 +13,7 @@ mod java;
 mod kotlin;
 pub mod manifest;
 pub mod python;
+pub mod references;
 pub mod rust;
 pub mod shell;
 mod swift;

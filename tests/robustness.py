@@ -20,7 +20,18 @@ def populate(root, rounds):
         ("Pulumi.yaml", "name: probe\nruntime: python"),
         (".tsx", "export const Probe = () => <div />"),
         (".lean", "namespace T\ntheorem probe : True := by trivial\nend T"),
-        (".yaml", "name: probe\nversion: 1.0\napiVersion: v2"),
+        ("Chart.yaml", "name: probe\nversion: 1.0\napiVersion: v2"),
+        ("requirements.txt", "probe[dev]>=1.0"),
+        ("package.json", '{"name":"probe","scripts":{"check":"demo"}}'),
+        (".json", '{"$schema":"example","properties":{"probe":{}}}'),
+        (".json", '{"jsonrpc":"2.0","method":"probe","params":[]}'),
+        ("Dockerfile.dev", "FROM alpine AS probe"),
+        (".kts", "fun probe() {}"),
+        (".mjs", "export const probe = () => 42"),
+        (".bash", "probe() { echo ok; }"),
+        (".gql", "type Probe { x: String }"),
+        (".txt", "# TODO probe"),
+        (".rs", "fn probe() { /* TODO: text */ }"),
     ]
     for i, (route, source, *_) in enumerate(cases):
         for j in range(rounds):
