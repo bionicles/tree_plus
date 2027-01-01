@@ -328,3 +328,59 @@ fn dependency_cache_resolves_again_after_a_target_moves() {
     assert_eq!(edges[0]["module"], "react");
     assert_eq!(edges[1]["module"], "typescript");
 }
+
+#[test]
+fn blood_effects_visibility_and_tests() {
+    let repo = Repo::new();
+    repo.put(
+        "cart.blood",
+        r##"namespace shop.cart
+@derive(Copy) pub struct Cart { count: u64 }
+priv fn hidden() {}
+fn Cart.total(
+    cart: Cart
+) -> u64 needs { Clock } fails { Error } { cart.count }
+test "reads {total}" (seed: u64) { assert seed == seed }
+// pub fn pretend() {}
+priv fn message() -> str {
+    r#"
+    fn fake() {}
+    "#
+}
+"##,
+    );
+    let all = repo.json(&["--json", "cart.blood"]);
+    let outline = &all["tree"]["outline"];
+    assert_eq!(outline["language"], "blood");
+    let items = outline["declarations"].as_array().unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|d| d["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "shop.cart",
+            "Cart",
+            "hidden",
+            "Cart.total",
+            "reads {total}",
+            "message"
+        ]
+    );
+    assert_eq!(items[3]["start_line"], 4);
+    assert_eq!(items[3]["end_line"], 6);
+    assert_eq!(
+        items[3]["signature"],
+        "fn Cart.total(\n    cart: Cart\n) -> u64 needs { Clock } fails { Error }"
+    );
+    let (public, _) = repo.run(&["--agent", "--public", "--kind", "function", "cart.blood"]);
+    assert!(
+        public.contains("Cart.total") && !public.contains("hidden") && !public.contains("message"),
+        "{public}"
+    );
+    let (tests, _) = repo.run(&["--agent", "--kind", "test", "cart.blood"]);
+    assert!(
+        tests.contains("reads {total}") && !tests.contains("Cart.total"),
+        "{tests}"
+    );
+}

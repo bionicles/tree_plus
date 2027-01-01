@@ -1,0 +1,50 @@
+baseline	language	extensions	kind	name	source
+deferred	php	php	function	hello	public function hello() {}
+deferred	powershell	ps1 psm1	function	Get-Item	function Get-Item {}
+deferred	zig	zig	function	add	pub fn add() void {}
+deferred	ruby	rb	function	greet	def greet(name)
+deferred	csharp	cs	record	User	public sealed record User(string Name);
+deferred	julia	jl	function	f	f(x) = x
+deferred	scala	scala sc	class	User	case class User(id: Int)
+deferred	perl	pl pm	function	run	sub run {
+deferred	haskell	hs	function	run	run :: IO ()
+deferred	fsharp	fs fsi fsx	let	add	let rec add x y = x + y
+deferred	lisp	lisp el cl	function	sum	(defun sum (x y) (+ x y))
+deferred	clojure	clj cljs cljc	function	go	(defn go [x] x)
+deferred	scheme	scm	function	go	(define (go x) x)
+deferred	racket	rkt	struct	point	(struct point (x y))
+deferred	erlang	erl hrl	record	user	-record(user, {id}).
+deferred	capnp	capnp	struct	User	struct User {
+deferred	latex	tex	section	Hello world	\section*{Hello world}
+deferred	fortran	f for f77 f90 f95 f03 f08 F F90 f18	subroutine	Solve	pure subroutine Solve(x)
+deferred	terraform	tf	resource	aws_instance.web	resource "aws_instance" "web" {
+deferred	isabelle	thy	lemma	foo	lemma foo: "True"
+deferred	lua	lua	function	M.go	local function M.go()
+deferred	objective-c	m mm	interface	View	@interface View : NSObject
+deferred	matlab	m matlab	function	solve	function [x,y] = solve(a)
+deferred	r	r R	function	fit	fit <- function(x) {
+deferred	wolfram	nb wl	function	f	f[x_] := x
+deferred	ocaml	ml mli	let	go	let rec go x = x
+deferred	cobol	cbl cobol cob	program	INVOICE	PROGRAM-ID. INVOICE.
+deferred	apl	apl	namespace	Hello	:Namespace Hello
+deferred	metal	metal	function	shade	kernel void shade(uint i) {
+deferred	wgsl	wgsl	function	main	@compute @workgroup_size(1) fn main() {}
+stub	html	html htm	heading	Welcome	<h1>Welcome</h1>
+extra	dart	dart	function	load	Future<void> load() async {
+extra	elixir	ex exs	module	Example.Server	defmodule Example.Server do
+extra	crystal	cr	class	User	class User
+extra	vba	bas	sub	Greet	Public Sub Greet()
+extra	sas	sas	macro	hello	%macro hello(name);
+extra	glsl	glsl frag vert comp	function	main	void main() {
+extra	hcl	hcl	block	server.api	server "api" {
+extra	css	css	selector	.card	.card { color: green; }
+extra	gdscript	gd	function	jump	func jump() -> void:
+extra	mojo	mojo 🔥	function	step	fn step(x: Int) -> Int:
+extra	gleam	gleam	function	run	pub fn run() {
+extra	nix	nix	binding	inputs.nixpkgs.url	inputs.nixpkgs.url = "github:NixOS/nixpkgs";
+extra	solidity	sol	contract	Token	contract Token {
+extra	typst	typ	heading	Overview	= Overview
+deferred	tcl	tcl	function	start	proc start {x} {
+extra	vue	vue	function	load	<script setup lang="ts">function load(): void {}</script>
+extra	svelte	svelte	function	load	<script>export function load() {}</script>
+extra	blood	blood	function	load	pub fn load() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }

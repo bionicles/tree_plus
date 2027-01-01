@@ -111,6 +111,13 @@ These are file-local syntax rules. Dynamic exports, macro expansion, generated
 names, cross-file visibility and custom syntax can change the effective API.
 `--trust` selects Lean badges and Rust unsafe declarations, declarations
 containing unsafe blocks, and foreign blocks. It does not trace dependencies.
+
+See the [language coverage report](docs/language-roadmap.md) for the full
+list and [tested examples](docs/language-gaps.tsv). Vue and Svelte inline
+scripts use the JavaScript and TypeScript parsers. C#, Ruby, PHP, Zig, Julia,
+Terraform, WGSL and other line-based scanners report declaration headers.
+They approximate visibility and can miss nested or multiline syntax.
+
 Line-oriented outlines include Markdown and RST headings, SQL tables,
 GraphQL and protobuf fields, Makefile and Justfile targets, requirements and
 environment keys. JSON objects, TOML and YAML show selected keys with source

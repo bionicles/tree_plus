@@ -45,7 +45,7 @@ jobs:
           rust=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             # Compare the proposed merge with its base, including deleted paths.
-            if git diff --quiet --no-renames HEAD^1 HEAD -- crates Cargo.toml Cargo.lock \
+            if git diff --quiet --no-renames HEAD^1 HEAD -- crates docs/language-gaps.tsv tree_plus_src/parse_file.py Cargo.toml Cargo.lock \
               .cargo 'rust-toolchain*' 'rustfmt.toml' '.rustfmt.toml' 'clippy.toml' '.clippy.toml' \
               .gitattributes .gitignore tests .github/workflows/rust.yml; then
               rust=false
@@ -79,6 +79,9 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - name: Test
         run: cargo test --locked --workspace --all-features
+      - name: Compare Rust CLI with Python language dispatch
+        if: runner.os == 'Linux'
+        run: python3 tests/check_language_coverage.py target/debug/tprs
 
   required:
     name: Rust required

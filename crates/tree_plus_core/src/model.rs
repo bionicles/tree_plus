@@ -110,32 +110,6 @@ pub fn commafy(n: u64) -> String {
     out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn commafy_matches_python_format() {
-        assert_eq!(commafy(0), "0");
-        assert_eq!(commafy(999), "999");
-        assert_eq!(commafy(1000), "1,000");
-        assert_eq!(commafy(1234567), "1,234,567");
-    }
-
-    #[test]
-    fn counts_roll_up() {
-        let mut folder = TreePlus::new(Category::Folder, "f");
-        let mut file = TreePlus::new(Category::File, "a.py");
-        file.line_count = 10;
-        file.token_count = 100;
-        folder.subtrees.push(file);
-        assert_eq!(folder.n_folders(), 1);
-        assert_eq!(folder.n_files(), 1);
-        assert_eq!(folder.n_lines(), 10);
-        assert_eq!(folder.n_tokens(), 100);
-    }
-}
-
 pub type DeclarationStats = std::collections::BTreeMap<String, DeclarationCounts>;
 
 #[derive(Clone, Debug, Default, serde::Serialize)]
@@ -187,5 +161,31 @@ impl DeclarationCounts {
                 self.by_kind.insert(d.kind.clone(), 1);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commafy_matches_python_format() {
+        assert_eq!(commafy(0), "0");
+        assert_eq!(commafy(999), "999");
+        assert_eq!(commafy(1000), "1,000");
+        assert_eq!(commafy(1234567), "1,234,567");
+    }
+
+    #[test]
+    fn counts_roll_up() {
+        let mut folder = TreePlus::new(Category::Folder, "f");
+        let mut file = TreePlus::new(Category::File, "a.py");
+        file.line_count = 10;
+        file.token_count = 100;
+        folder.subtrees.push(file);
+        assert_eq!(folder.n_folders(), 1);
+        assert_eq!(folder.n_files(), 1);
+        assert_eq!(folder.n_lines(), 10);
+        assert_eq!(folder.n_tokens(), 100);
     }
 }
