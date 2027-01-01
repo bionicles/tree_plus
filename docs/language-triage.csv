@@ -7,70 +7,70 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 6,Lean,4.58,active,extractor,Keep Lean 4.36 parser comparisons and test module visibility and custom notation
 7,C++,3.38,active,extractor,"Unicode slicing, templates, overloads, namespaces and macros in headers"
 8,Java,3.24,active,extractor,"Records, sealed types, annotations, nested classes and overloads"
-9,HTML,2.89,active,stub,"Landmarks, IDs, named forms, templates and inline script boundaries"
-10,C#,2.02,active,deferred,"Records, properties, file-scoped namespaces, generics and partial types"
+9,HTML,2.89,active,extractor,"Landmarks, IDs, named forms, templates and inline script boundaries"
+10,C#,2.02,active,extractor,"Records, properties, file-scoped namespaces, generics and partial types"
 11,C,1.74,active,extractor,"Typedefs, prototypes, static definitions, conditional macros and header detection"
 12,Shell,1.66,visible,extractor,"Bash and POSIX functions, shebangs, sourced files and heredoc negatives"
 13,Kotlin,1.46,visible,extractor,"Data classes, extension functions, suspend and companion objects"
 14,Swift,1.19,visible,extractor,"Protocols, conformances, extensions, property wrappers and actors"
-15,PHP,1.06,visible,deferred,"Namespaces, interfaces, traits, attributes and mixed HTML"
-16,CSS,0.83,visible,unmapped,"Selectors, layers, custom properties, keyframes and nested rules"
-17,Dart,0.69,visible,unmapped,"Classes, mixins, extensions, async functions and named constructors"
-18,HCL,0.66,visible,deferred,"Separate Terraform resources, variables and outputs from generic HCL blocks"
+15,PHP,1.06,visible,extractor,"Namespaces, interfaces, traits, attributes and mixed HTML"
+16,CSS,0.83,visible,extractor,"Selectors, layers, custom properties, keyframes and nested rules"
+17,Dart,0.69,visible,extractor,"Classes, mixins, extensions, async functions and named constructors"
+18,HCL,0.66,visible,extractor,"Separate Terraform resources, variables and outputs from generic HCL blocks"
 19,PLpgSQL,0.58,visible,partial,"Postgres signatures, triggers, dollar-quoted bodies and SQL dialect dispatch"
-20,Ruby,0.44,visible,deferred,"Modules, classes, singleton methods, blocks and heredoc negatives"
+20,Ruby,0.44,visible,extractor,"Modules, classes, singleton methods, blocks and heredoc negatives"
 21,MDX,0.37,visible,partial,"Frontmatter, headings, ESM exports, JSX and fenced-code negatives"
-22,Nix,0.32,visible,unmapped,"Attribute paths, let bindings, functions, flakes and nested sets"
-23,Vue,0.29,visible,unmapped,"SFC boundaries, script setup, props, emits and template slots"
-24,GDScript,0.28,visible,unmapped,"Classes, signals, exported variables and typed functions"
-25,OCaml,0.24,visible,deferred,"Modules, functors, signatures, mutual recursion and .mli files"
-26,Julia,0.24,visible,deferred,"Multiple dispatch, modules, macros, structs and short-form methods"
-27,Lua,0.23,visible,deferred,"Tables, module returns, local functions and colon methods"
+22,Nix,0.32,visible,extractor,"Attribute paths, let bindings, functions, flakes and nested sets"
+23,Vue,0.29,visible,extractor,"SFC boundaries, script setup, props, emits and template slots"
+24,GDScript,0.28,visible,extractor,"Classes, signals, exported variables and typed functions"
+25,OCaml,0.24,visible,extractor,"Modules, functors, signatures, mutual recursion and .mli files"
+26,Julia,0.24,visible,extractor,"Multiple dispatch, modules, macros, structs and short-form methods"
+27,Lua,0.23,visible,extractor,"Tables, module returns, local functions and colon methods"
 28,Jupyter Notebook,0.22,expanded,unmapped,"Cell order, headings, kernel language and code declarations without outputs"
-29,PowerShell,0.18,expanded,deferred,"Cmdlets, advanced functions, parameter blocks and classes"
+29,PowerShell,0.18,expanded,extractor,"Cmdlets, advanced functions, parameter blocks and classes"
 30,Go Template,0.18,expanded,unmapped,"Named template definitions, blocks and nested pipelines"
-31,Svelte,0.16,expanded,unmapped,"Script contexts, exported props, snippets and markup"
-32,Zig,0.15,expanded,deferred,"Public functions, comptime parameters, errors and tests"
-33,Scala,0.13,expanded,deferred,"Traits, objects, extension methods, givens and case classes"
+31,Svelte,0.16,expanded,extractor,"Script contexts, exported props, snippets and markup"
+32,Zig,0.15,expanded,extractor,"Public functions, comptime parameters, errors and tests"
+33,Scala,0.13,expanded,extractor,"Traits, objects, extension methods, givens and case classes"
 34,Cuda,0.12,expanded,partial,".cu and .cuh kernel qualifiers, launch syntax and C++ fallback"
 35,Assembly,0.11,expanded,unmapped,"Assembler dialects, global symbols, labels, sections and macros"
-36,TeX,0.10,expanded,deferred,"Sections, environments, commands, includes and verbatim negatives"
+36,TeX,0.10,expanded,extractor,"Sections, environments, commands, includes and verbatim negatives"
 37,Markdown,0.10,expanded,extractor,"Heading depth, Setext, links and fenced-code negatives"
 38,SCSS,0.10,expanded,unmapped,"Nested selectors, mixins, variables and functions"
-39,Elixir,0.10,expanded,unmapped,"Modules, protocols, public versus private clauses and macros"
+39,Elixir,0.10,expanded,extractor,"Modules, protocols, public versus private clauses and macros"
 40,Luau,0.10,expanded,unmapped,"Typed exports, local functions, generics and Lua overlap"
 41,LLVM,0.08,expanded,unmapped,"IR functions, declarations, globals, metadata and basic blocks"
 42,Astro,0.08,expanded,unmapped,"Frontmatter scripts, named slots and HTML boundaries"
-43,Objective-C,0.07,expanded,deferred,".m and .mm ambiguity, categories, selectors and properties"
+43,Objective-C,0.07,expanded,extractor,".m and .mm ambiguity, categories, selectors and properties"
 44,YAML,0.07,expanded,extractor,"Multiple documents, anchors, schemas and CI job labels"
 45,Dockerfile,0.07,expanded,unmapped,"Build stages, aliases, arguments and heredoc negatives"
 46,DM,0.07,expanded,unmapped,"Dream Maker type paths, procedure declarations and indentation"
 47,CMake,0.06,expanded,unmapped,"Targets, functions, macros, includes and multiline arguments"
-48,Clojure,0.06,expanded,deferred,"Namespaces, defn variants, protocols and discarded forms"
+48,Clojure,0.06,expanded,extractor,"Namespaces, defn variants, protocols and discarded forms"
 49,MoonBit,0.06,expanded,unmapped,"Types, traits, impl blocks, visibility and tests"
 50,Starlark,0.06,expanded,unmapped,"Loads, rules, macros and BUILD file targets"
 51,Makefile,0.06,table,extractor,Audit existing labels against real modules
 52,Fluent,0.05,table,unmapped,"Identify extensions, collisions and useful outline units"
-53,Haskell,0.05,table,deferred,Validate legacy fixture against real code before porting
+53,Haskell,0.05,table,extractor,Check scanner against real projects and multiline declarations
 54,QML,0.05,table,unmapped,"Identify extensions, collisions and useful outline units"
 55,AL,0.05,table,unmapped,"Identify extensions, collisions and useful outline units"
-56,Perl,0.05,table,deferred,Validate legacy fixture against real code before porting
+56,Perl,0.05,table,extractor,Check scanner against real projects and multiline declarations
 57,Gherkin,0.04,table,unmapped,"Identify extensions, collisions and useful outline units"
-58,R,0.04,table,deferred,Validate legacy fixture against real code before porting
-59,Tcl,0.04,table,deferred,Validate legacy fixture against real code before porting
-60,Fortran,0.04,table,deferred,Validate legacy fixture against real code before porting
+58,R,0.04,table,extractor,Check scanner against real projects and multiline declarations
+59,Tcl,0.04,table,extractor,Check scanner against real projects and multiline declarations
+60,Fortran,0.04,table,extractor,Check scanner against real projects and multiline declarations
 61,Verilog,0.04,table,unmapped,"Identify extensions, collisions and useful outline units"
-62,Crystal,0.04,table,unmapped,"Identify extensions, collisions and useful outline units"
+62,Crystal,0.04,table,extractor,"Identify extensions, collisions and useful outline units"
 63,V,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
-64,Solidity,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
-65,Common Lisp,0.03,table,deferred,Validate legacy fixture against real code before porting
+64,Solidity,0.03,table,extractor,"Identify extensions, collisions and useful outline units"
+65,Common Lisp,0.03,table,extractor,Check scanner against real projects and multiline declarations
 66,MLIR,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
 67,Dafny,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
 68,Groovy,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
 69,Blade,0.03,table,unmapped,"Identify extensions, collisions and useful outline units"
 70,SystemVerilog,0.02,table,unmapped,"Identify extensions, collisions and useful outline units"
 71,Jinja,0.02,table,unmapped,"Identify extensions, collisions and useful outline units"
-72,F#,0.02,table,deferred,Validate legacy fixture against real code before porting
+72,F#,0.02,table,extractor,Check scanner against real projects and multiline declarations
 73,Io,0.02,table,unmapped,"Identify extensions, collisions and useful outline units"
 74,TSQL,0.02,table,partial,Check actual routing and document limits
 75,Nim,0.02,table,unmapped,"Identify extensions, collisions and useful outline units"
@@ -81,9 +81,9 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 80,TypeSpec,0.02,table,unmapped,"Identify extensions, collisions and useful outline units"
 81,Handlebars,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 82,Rhai,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
-83,Scheme,0.01,table,deferred,Validate legacy fixture against real code before porting
+83,Scheme,0.01,table,extractor,Check scanner against real projects and multiline declarations
 84,Cython,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
-85,Erlang,0.01,table,deferred,Validate legacy fixture against real code before porting
+85,Erlang,0.01,table,extractor,Check scanner against real projects and multiline declarations
 86,Smalltalk,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 87,Haxe,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 88,BitBake,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
@@ -93,14 +93,14 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 92,ShaderLab,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 93,GAP,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 94,Rocq Prover,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
-95,MATLAB,0.01,table,deferred,Validate legacy fixture against real code before porting
+95,MATLAB,0.01,table,extractor,Check scanner against real projects and multiline declarations
 96,ActionScript,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 97,XSLT,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 98,Just,0.01,table,extractor,Audit existing labels against real modules
 99,Elm,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
 100,Odin,0.01,table,unmapped,"Identify extensions, collisions and useful outline units"
-101,WGSL,0.01,tail,deferred,Validate legacy fixture against real code before porting
-102,GLSL,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
+101,WGSL,0.01,tail,extractor,Check scanner against real projects and multiline declarations
+102,GLSL,0.01,tail,extractor,"Identify extensions, collisions and useful outline units"
 103,Nunjucks,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 104,Mustache,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 105,Open Policy Agent,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -111,7 +111,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 110,Modelica,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 111,Quint,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 112,HLSL,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
-113,Metal,0.01,tail,deferred,Validate legacy fixture against real code before porting
+113,Metal,0.01,tail,extractor,Check scanner against real projects and multiline declarations
 114,HIP,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 115,Batchfile,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 116,Vim Script,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -120,7 +120,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 119,Liquid,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 120,Nextflow,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 121,Less,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
-122,Gleam,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
+122,Gleam,0.01,tail,extractor,"Identify extensions, collisions and useful outline units"
 123,Jac,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 124,templ,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
 125,FreeMarker,0.01,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -133,18 +133,18 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 132,Verse,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 133,Nushell,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 134,Inno Setup,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-135,VBA,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
+135,VBA,0.00,tail,extractor,"Identify extensions, collisions and useful outline units"
 136,Rich Text Format,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 137,SMT,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 138,Linker Script,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 139,CUE,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-140,Emacs Lisp,0.00,tail,deferred,Validate legacy fixture against real code before porting
+140,Emacs Lisp,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 141,Move,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 142,Visual Basic .NET,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 143,Standard ML,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 144,F*,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 145,Adblock Filter List,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-146,Mojo,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
+146,Mojo,0.00,tail,extractor,"Identify extensions, collisions and useful outline units"
 147,Ballerina,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 148,GDShader,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 149,Sail,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -158,13 +158,13 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 157,Cypher,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 158,Logos,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 159,PLSQL,0.00,tail,partial,Check actual routing and document limits
-160,Racket,0.00,tail,deferred,Validate legacy fixture against real code before porting
+160,Racket,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 161,BrighterScript,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 162,Visual Basic 6.0,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 163,ColdFusion,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 164,RobotFramework,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 165,Salt,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-166,Typst,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
+166,Typst,0.00,tail,extractor,"Identify extensions, collisions and useful outline units"
 167,Component Pascal,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 168,CodeQL,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 169,Ada,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -175,7 +175,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 174,nesC,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 175,mcfunction,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 176,Stata,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-177,Isabelle,0.00,tail,deferred,Validate legacy fixture against real code before porting
+177,Isabelle,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 178,AIDL,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 179,Slash,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 180,Tree-sitter Query,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -192,7 +192,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 191,AsciiDoc,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 192,KCL,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 193,Mathematical Programming System,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-194,Wolfram Language,0.00,tail,deferred,Validate legacy fixture against real code before porting
+194,Wolfram Language,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 195,Tolk,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 196,MAXScript,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 197,Yacc,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -247,7 +247,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 246,Chapel,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 247,Vim Snippet,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 248,RenderScript,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-249,COBOL,0.00,tail,deferred,Validate legacy fixture against real code before porting
+249,COBOL,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 250,QuakeC,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 251,Modula-3,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 252,Monkey C,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -289,7 +289,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 288,WDL,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 289,AutoIt,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 290,ABAP,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-291,Cap'n Proto,0.00,tail,deferred,Validate legacy fixture against real code before porting
+291,Cap'n Proto,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 292,Bikeshed,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 293,P4,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 294,NewLisp,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -386,7 +386,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 385,NWScript,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 386,Aiken,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 387,BBCode,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-388,SAS,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
+388,SAS,0.00,tail,extractor,"Identify extensions, collisions and useful outline units"
 389,Koka,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 390,wisp,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 391,M,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
@@ -407,7 +407,7 @@ rank,language,nov_2026_pr_pct,batch,rust_route,next_check
 406,Faust,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 407,Elvish,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 408,EmberScript,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
-409,APL,0.00,tail,deferred,Validate legacy fixture against real code before porting
+409,APL,0.00,tail,extractor,Check scanner against real projects and multiline declarations
 410,Polar,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 411,SmPL,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"
 412,Procfile,0.00,tail,unmapped,"Identify extensions, collisions and useful outline units"

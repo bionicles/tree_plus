@@ -74,6 +74,24 @@ static TIER1: std::sync::LazyLock<BTreeMap<String, Vec<String>>> = std::sync::La
     .unwrap()
 });
 
+// Check modern labels separately, then compare the rest of the tree to v1.
+static LANGUAGES: std::sync::LazyLock<BTreeMap<String, Vec<String>>> =
+    std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../tests/golden/languages.json")).unwrap()
+    });
+
+#[test]
+fn language_fixtures() {
+    for (rel, labels) in LANGUAGES.iter() {
+        assert!(!labels.is_empty(), "{rel}");
+        assert_eq!(
+            &extract_components(&repo_root().join(rel), false),
+            labels,
+            "{rel}"
+        );
+    }
+}
+
 /// Intentional differences from the legacy output, documented in
 /// docs/rust-port-differences.md. The expectations are adjusted precisely so
 /// any other drift still fails.
@@ -175,6 +193,12 @@ fn check_tier1_and_project_legacy(node: &mut tree_plus_core::TreePlus) {
     }
     let Some(path) = &node.path else { return };
     let rel = path.replace('\\', "/");
+    if let Some(labels) = LANGUAGES.get(&rel) {
+        assert_eq!(&node.components, labels, "{rel}");
+        let source = std::fs::read_to_string(repo_root().join(&rel)).unwrap();
+        node.components = tree_plus_core::extract::markers::extract_markers(&source);
+        return;
+    }
     let Some(labels) = TIER1.get(&rel) else {
         return;
     };

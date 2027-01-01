@@ -6,6 +6,7 @@
 //! `tree_plus_src/parse_file.py` because legacy behavior depends on them.
 
 pub mod data;
+mod languages;
 pub mod lean;
 mod located;
 pub mod markdown;
@@ -104,19 +105,9 @@ fn read_first_lines(content: &str, n: usize) -> String {
 const C_EXTENSIONS: &[&str] = &[".c", ".cpp", ".cc", ".h", ".cu", ".cuh", ".hpp"];
 const MARKDOWN_EXTENSIONS: &[&str] = &[".md", ".markdown", ".mdx", ".mdc"];
 
-/// Extensions recognized by the legacy implementation but deferred in the
-/// Rust port version 1. Files still get TODO/BUG/NOTE markers; component
-/// extraction is tracked in docs/language-roadmap.md.
-const DEFERRED_EXTENSIONS: &[&str] = &[
-    ".php", ".ps1", ".zig", ".rb", ".cs", ".jl", ".scala", ".pl", ".hs", ".fs", ".lisp", ".clj",
-    ".scm", ".el", ".rkt", ".erl", ".hrl", ".capnp", ".tex", ".f", ".for", ".f77", ".f90", ".f95",
-    ".f03", ".f08", ".tf", ".thy", ".lua", ".tcl", ".m", ".r", ".nb", ".wl", ".matlab", ".ml",
-    ".cbl", ".cobol", ".apl", ".metal", ".wgsl", ".html",
-];
-
-/// Whether this extension is deferred (legacy support, no Rust port yet).
-pub fn is_deferred_extension(ext: &str) -> bool {
-    DEFERRED_EXTENSIONS.contains(&ext)
+/// Retained for API compatibility. All legacy language routes are implemented.
+pub fn is_deferred_extension(_ext: &str) -> bool {
+    false
 }
 
 /// Extract displayable component labels from a file.
@@ -213,6 +204,13 @@ pub(crate) fn try_extract_components(
                 || matches!(ext.as_str(), ".cxx" | ".hh" | ".hxx" | ".ipp" | ".ixx"))
         {
             Some(treesitter::cpp::extract(&full_content, config.no_macros)?)
+        } else if matches!(ext.as_str(), ".vue" | ".svelte") {
+            Some(treesitter::component::extract(
+                &ext,
+                &full_content,
+                config.dependencies,
+                config.source_map,
+            )?)
         } else if let Some(language) = declarations::detect(&ext, filename, &full_content) {
             Some(declarations::extract_map(
                 language,
@@ -248,6 +246,8 @@ pub(crate) fn try_extract_components(
                 declarations,
                 ..Default::default()
             })
+        } else if let Some(map) = languages::extract(&ext, &full_content) {
+            Some(map)
         } else if config.source_map {
             located::extract(&ext, filename, &full_content)
         } else {
@@ -393,4 +393,73 @@ mod tests {
         assert_eq!(read_first_lines("a,b\n", 3), "");
         assert_eq!(read_first_lines("", 2), "");
     }
+}
+
+#[cfg(test)]
+mod coverage {
+    use super::*;
+
+    #[test]
+    fn gap_manifest() {
+        let mut missing = Vec::new();
+        for row in include_str!("../../../../docs/language-gaps.tsv")
+            .lines()
+            .skip(1)
+        {
+            let cols: Vec<_> = row.split('\t').collect();
+            let [_, language, extensions, kind, name, source] = cols[..] else {
+                panic!("{row}")
+            };
+            for ext in extensions.split_whitespace() {
+                let path = format!("probe.{ext}");
+                let mut result = None;
+                let labels = try_extract_components(
+                    Path::new(&path),
+                    Some(format!("\n{source}\n").into_bytes()),
+                    &Default::default(),
+                    &mut result,
+                )
+                .unwrap();
+                if labels.is_empty()
+                    || !result.is_some_and(|o| {
+                        o.language == language
+                            && o.declarations
+                                .iter()
+                                .any(|d| d.name == name && d.kind == kind && d.start_line == 2)
+                    })
+                {
+                    missing.push((path, language));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "{missing:?}");
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn component_scripts_keep_file_positions() {
+    let mut map = None;
+    let input = "<!-- <script>function ignored(){}</script> -->\n<script module>\nexport function first() {}\n</script>\n<script lang='ts'>\nimport { x } from './lib';\nfunction second(): void {}\n</script>\n<main>function fake() {}</main>";
+    let config = crate::TreePlusConfig {
+        source_map: true,
+        dependencies: true,
+        ..Default::default()
+    };
+    try_extract_components(
+        Path::new("view.svelte"),
+        Some(input.as_bytes().to_vec()),
+        &config,
+        &mut map,
+    )
+    .unwrap();
+    let map = map.unwrap();
+    assert_eq!(
+        map.declarations
+            .iter()
+            .map(|d| (d.name.as_str(), d.start_line))
+            .collect::<Vec<_>>(),
+        [("first", 3), ("second", 7)]
+    );
+    assert_eq!(map.imports[0].start_line, 6);
 }

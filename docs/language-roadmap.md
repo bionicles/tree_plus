@@ -1,59 +1,64 @@
-# Language Roadmap (Rust Port)
+# Rust language coverage
 
-See the [release plan and ranked language backlog](release-and-language-plan.md) for sequencing and validation.
+The audit found 42 case-insensitive extensions in the deferred list at
+`dfcf500`, including HTML, whose Python parser returned an empty list.
+Rust now emits declarations for all 42. The [gap manifest](language-gaps.tsv)
+records the previous state, Rust language, extensions, sample source and
+expected declaration. It includes two tests for `.m`. Objective-C directives
+select Objective-C and other files use MATLAB.
 
-The Rust implementation covers Rust, Python, JavaScript, TypeScript, Bash/sh, C, C++, Go,
-Java, Kotlin (.kt and .kts), Swift,
-Markdown (+ RST), Lean 4, SQL, GraphQL, Protobuf,
-JSON (package.json / schema / RPC / OpenRPC), JSONL, YAML,
-TOML (Cargo/pyproject), CSV, Makefile/Justfile, .env, requirements.txt,
-SQLite, and TODO/BUG/NOTE markers everywhere except `.md`/`.txt` (legacy
-rule).
+| CLI audit | Verified routes |
+|---|---:|
+| Python extensions and special filenames | 84 of 84 |
+| Additional routes in the gap manifest | 34 |
+| Missing Python routes | 0 |
 
-Everything below is recognized by the legacy Python implementation and
-**deferred**: files keep counts and markers, but emit no components. Legacy
-goldens for every deferred language are checked in under
-`tests/golden/legacy/components/` and serve as the acceptance contract.
-For each: legacy extension(s) → legacy extractor → tree-sitter grammar
-availability → suggested path → missing tests.
+A route is a lowercased extension, compound suffix or special filename.
+The audit counts `.d.ts` separately from `.ts` and includes data formats.
+Several aliases can lead to one language. The extra count excludes preexisting
+Rust additions such as `.kts` and `.mjs`.
 
-| Language | Extensions | Legacy extractor | TS grammar? | Suggested path | Missing tests |
-|---|---|---|---|---|---|
-| C# | .cs | parse_cs | yes | tree-sitter formatter | port golden `csharp_test.cs` |
-| PHP | .php | parse_php | yes | tree-sitter formatter | port golden `php_test.php` |
-| Ruby | .rb | parse_rb | yes | tree-sitter formatter | port golden `ruby_test.rb` |
-| Scala | .scala | parse_scala | yes (community) | tree-sitter formatter | port golden `scala_test.scala` |
-| Julia | .jl | parse_jl | yes (community) | tree-sitter formatter | port golden `JuliaTest.jl` |
-| Lua | .lua | parse_lua | yes | tree-sitter formatter | port golden `LuaTest.lua` |
-| Haskell | .hs | parse_hs | yes (community) | tree-sitter formatter | port golden `haskell_test.hs` |
-| OCaml | .ml | parse_ocaml | yes | tree-sitter formatter | port golden `OcamlTest.ml` |
-| F# | .fs | parse_fsharp | partial | regex port (line-oriented) | port golden `fsharp_test.fs` |
-| Erlang | .erl .hrl | parse_erl | yes (community) | regex port (attribute lines) | port golden `erl_test.erl` |
-| Lisp family | .lisp .clj .scm .el .rkt | parse_lisp | per-dialect | regex port (defun-ish lines) | port group_lisp goldens |
-| Perl | .pl | parse_perl | yes (community) | regex port | port golden `perl_test.pl` |
-| PowerShell | .ps1 | parse_ps1 | no maintained | regex port | port golden `powershell_test.ps1` |
-| Zig | .zig | parse_zig | yes (community) | tree-sitter formatter | port golden `zig_test.zig` |
-| R | .r .R | parse_r | yes (community) | regex port | port golden `r_test.r` |
-| MATLAB | .m .matlab | parse_matlab | no maintained | regex port + content sniff | port golden `matlab_test.m` |
-| Objective-C | .m | parse_objective_c | yes (community) | tree-sitter + content sniff | port golden `objective_c_test.m` |
-| Mathematica | .nb .wl | parse_mathematica | no | regex port | port golden `mathematica_test.nb` |
-| COBOL | .cbl .cobol | parse_cbl | no maintained | regex port (division/para lines) | port group1 goldens |
-| Fortran | .f .f90 ... | parse_fortran | yes (community) | regex port | port golden `fortran_test.f90` |
-| APL | .apl | parse_apl | no | regex port | port golden `apl_test.apl` |
-| Cap'n Proto | .capnp | parse_capnp | no | regex port | port golden `capnp_test.capnp` |
-| LaTeX | .tex | parse_tex | yes (community) | regex port (sections) | port golden `tex_test.tex` |
-| Isabelle | .thy | parse_isabelle | no | regex port + symbol table | port golden `isabelle_test.thy` |
-| Terraform | .tf | parse_tf | yes (hcl) | regex port | port golden `terraform_test.tf` |
-| TCL | .tcl | parse_tcl | community | regex port (proc lines) | port golden `tcl_test.tcl` |
-| Metal | .metal | parse_metal | no | regex port | port golden `metal_test.metal` |
-| WGSL | .wgsl | parse_wgsl | community | regex port | port golden `wgsl_test.wgsl` |
-| HTML | .html | parse_html (returns []) | yes | decide scope first (legacy emitted nothing) | n/a |
-| TensorFlow flags | flags-in-tensorflow .cc/.h | parse_tensorflow_flags | n/a | intentionally removed (see differences doc) | n/a |
+## What the new outlines cover
 
-Also deferred (not languages): web mode (`URL seeds`, `--yc`), syntax
-highlighting, tiktoken tokenizers — see docs/rust-port-differences.md.
+- Application code includes C#, PHP, Ruby, Scala, Lua, Perl, PowerShell and Tcl.
+- Systems and shader files include Zig, Objective-C, WGSL and Metal.
+- Functional languages include Haskell, OCaml, F#, Erlang, Common Lisp,
+  Emacs Lisp, Clojure, Scheme and Racket.
+- Scientific and business code includes Julia, R, MATLAB, Wolfram Language,
+  APL, Fortran and COBOL.
+- Document and infrastructure support includes HTML titles, headings and named
+  landmarks, LaTeX, Isabelle, Terraform and Cap'n Proto.
+- The additional language entries cover Dart, Elixir, Crystal, VBA, SAS,
+  GLSL, HCL, CSS, GDScript, Mojo, Gleam, Nix, Solidity, Typst, Vue and Svelte.
 
-## Suggested order of attack
+Vue and Svelte use the existing JavaScript, JSX, TypeScript and TSX parsers
+for inline script blocks. The parser preserves file line numbers across blocks.
+It skips template markup, styles, external script files and unknown script languages.
 
-1. C#, Ruby (mature grammars, heavily used).
-2. The long tail, prioritized by user demand.
+The other additions use line scanners. They report one declaration per line
+at most, with flat names and header ranges. Some parameter lists continue
+up to 32 lines and 8 KiB of lookahead. They can miss split declarations or
+match text inside strings and comments. They do not validate syntax.
+Visibility uses explicit access modifiers and conventions such as Zig and
+Gleam exports, local Lua functions and Dart underscores. Other declarations
+default to visible. The audit checks representative symbol extraction.
+It does not guarantee identical Python formatting, body ranges or every syntax form.
+
+## Reproduce the audit
+
+From the repository root with Python 3 and the default SQLite feature enabled, run
+
+```sh
+cargo test --locked --workspace --all-features
+python3 tests/check_language_coverage.py target/debug/tprs
+```
+
+The script reads Python dispatch with the standard library AST, then checks
+the compiled CLI's JSON for a symbol in every probe. Rust tests check the
+manifest's exact language, kind, name and starting line. The [fixture
+snapshots](../tests/golden/languages.json) check 44 complete label lists
+before the tree tests compare counts, markers and surrounding output against
+the historical snapshots. Add a failing probe or fixture before changing a rule.
+
+Use the [ranked follow-up list](language-triage.csv) to prioritize richer
+parsers, especially for nested scopes, comments and visibility.

@@ -2,6 +2,7 @@
 
 pub mod c;
 pub mod c_cpp;
+pub(crate) mod component;
 pub mod cpp;
 pub mod declarations;
 pub mod go;

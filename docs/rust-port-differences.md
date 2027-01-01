@@ -70,7 +70,7 @@ cargo install --path crates/tree_plus_cli                   # both binaries
 11. **`read_file` caching.** The legacy cached file contents process-wide
     (`lru_cache`); the port reads files once per run with no global cache.
 
-12. **Deferred-language files** (see docs/language-roadmap.md) still appear
-    in trees with correct counts and TODO/BUG/NOTE markers, but no language
-    components. The legacy goldens for those languages are kept as the
-    contract for future ports (`tests/golden/legacy/components/`).
+12. **Language coverage.** Formerly deferred files now produce outlines.
+    Rust uses compact declaration headers and preserves source locations.
+    See the [coverage report](language-roadmap.md) for limits and the
+    executable manifest. Historical Python snapshots are preserved.
