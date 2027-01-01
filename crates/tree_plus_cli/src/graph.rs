@@ -1,4 +1,4 @@
-//! Lexical candidates only. Edges retain call sites so agents can check resolution.
+//! Static candidates only. Edges retain call sites so agents can check resolution.
 use crate::agent::{clean, display_path};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
@@ -149,7 +149,14 @@ fn words(text: &str, language: &str, mut visit: impl FnMut(usize, &str, bool)) {
     }
 }
 
-fn edges(path: &str, o: &Outline, known: &HashSet<&str>, out: &mut Vec<Record>) -> io::Result<()> {
+fn edges<'a>(
+    path: &str,
+    o: &Outline,
+    known: &HashSet<&'a str>,
+    out: &mut Vec<Record>,
+    mut counts: Option<&mut HashMap<&'a str, usize>>,
+    calls_only: bool,
+) -> io::Result<()> {
     let bytes = read_source(Path::new(path))?;
     let Ok(src) = std::str::from_utf8(&bytes) else {
         return Ok(());
@@ -160,10 +167,13 @@ fn edges(path: &str, o: &Outline, known: &HashSet<&str>, out: &mut Vec<Record>) 
     let mut declaration_names = HashSet::new();
     let mut current = 0;
     let mut exceeded = false;
-    words(src, &o.language, |line, word, call| {
-        if exceeded || !known.contains(word) {
+    let mut visit = |line: usize, word: &str, call: bool| {
+        if exceeded {
             return;
         }
+        let Some(&symbol) = known.get(word) else {
+            return;
+        };
         if current != line {
             current = line;
             declaration_names.clear();
@@ -177,7 +187,11 @@ fn edges(path: &str, o: &Outline, known: &HashSet<&str>, out: &mut Vec<Record>) 
                 owners.pop();
             }
         }
-        if declaration_names.remove(word) {
+        if declaration_names.remove(word) || (calls_only && !call) {
+            return;
+        }
+        if let Some(uses) = counts.as_deref_mut() {
+            *uses.entry(symbol).or_default() += 1;
             return;
         }
         if out.len() >= 500_000 {
@@ -196,7 +210,10 @@ fn edges(path: &str, o: &Outline, known: &HashSet<&str>, out: &mut Vec<Record>) 
         if out.last() != Some(&row) {
             out.push(row);
         }
-    });
+    };
+    if !tree_plus_core::extract::treesitter::references::identifiers(&o.language, src, &mut visit) {
+        words(src, &o.language, visit);
+    }
     if exceeded {
         return Err(io::Error::other("too many references, narrow the paths"));
     }
@@ -226,15 +243,21 @@ pub fn records(root: &TreePlus, query: Query<'_>) -> io::Result<Vec<Record>> {
         known.insert(name);
     }
     let mut rows = Vec::new();
+    // Ranking needs only an aggregate per symbol. Avoid retaining an entire graph.
+    let mut uses = HashMap::new();
     for (&path, &outline) in &files {
-        edges(path, outline, &known, &mut rows)?;
+        edges(
+            path,
+            outline,
+            &known,
+            &mut rows,
+            matches!(query, Query::Rank(_)).then_some(&mut uses),
+            matches!(query, Query::Calls),
+        )?;
     }
     match query {
         Query::References(_) => Ok(rows),
-        Query::Calls => {
-            rows.retain(|r| r.kind == "call");
-            Ok(rows)
-        }
+        Query::Calls => Ok(rows),
         Query::Impact(name) => {
             let mut by_target: HashMap<String, Vec<Record>> = HashMap::new();
             for r in rows {
@@ -253,10 +276,6 @@ pub fn records(root: &TreePlus, query: Query<'_>) -> io::Result<Vec<Record>> {
             Ok(hits)
         }
         Query::Rank(q) => {
-            let mut uses = HashMap::new();
-            for r in &rows {
-                *uses.entry(r.target.as_str()).or_insert(0usize) += 1;
-            }
             let q = q.to_lowercase();
             let terms: Vec<_> = q.split_whitespace().take(16).collect();
             let mut scored = Vec::new();

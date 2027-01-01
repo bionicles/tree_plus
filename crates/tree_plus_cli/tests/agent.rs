@@ -737,3 +737,92 @@ fn real_source_regressions() {
         if file=="e.js" { assert_eq!(json["tree"]["outline"]["recovered"],true); }
     }
 }
+
+#[test]
+fn call_sites_respect_syntax_in_source_maps() {
+    let r = Repo::new();
+    r.put(
+        "api.rs",
+        r##"fn leaf<T>() {}
+fn run<'a>(_: &'a str) {
+    let _message = r#"
+leaf();
+"#;
+    leaf::<u8>();
+}
+"##,
+    );
+    r.put(
+        "client.py",
+        "def caller():\n    api.leaf(\n    )\n    f'computed {leaf()}'\n",
+    );
+    r.put(
+        "web.ts",
+        "function send(){\n  obj.leaf<number>();\n  const example = /leaf()/;\n}\n",
+    );
+    let rows = r.json(&["--json", "--calls"]);
+    let sites: Vec<_> = rows["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            (
+                x["source"].as_str().unwrap(),
+                x["line"].as_u64().unwrap(),
+                x["target"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        sites,
+        [
+            ("run", 6, "leaf"),
+            ("caller", 2, "leaf"),
+            ("caller", 4, "leaf"),
+            ("send", 2, "leaf")
+        ]
+    );
+}
+
+#[test]
+fn member_calls_and_recursion_have_one_site_each() {
+    let r = Repo::new();
+    r.put("lib.rs", "fn leaf() { leaf(); }");
+    r.put("a.go", "package test\nfunc check() { api.leaf() }");
+    r.put("b.java", "class B {\n void check() { obj.leaf(); }\n}");
+    r.put("c.cs", "class C {\n void Check() { obj.leaf(); }\n}");
+    r.put("d.c", "void check(void) { leaf(); }");
+    r.put("e.cpp", "void check() { obj.leaf(); }");
+    r.put("f.js", "function check() { obj.leaf(); }");
+    r.put("g.tsx", "const View = () => <i>{leaf()}</i>;");
+    let rows = r.json(&["--json", "--calls"]);
+    let sites: Vec<_> = rows["records"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|x| x["target"] == "leaf")
+        .map(|x| x["path"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        sites,
+        ["a.go", "b.java", "c.cs", "d.c", "e.cpp", "f.js", "g.tsx", "lib.rs"]
+    );
+}
+
+#[test]
+fn diff_skips_binary_assets_and_detects_delete_then_recreate() {
+    let r = Repo::new();
+    r.git(&["init"]);
+    r.put("api.rs", "fn old() {}\n");
+    r.git(&["add", "."]);
+    r.git(&["commit", "-m", "before"]);
+    r.git(&["rm", "api.rs"]);
+    r.put("api.rs", "fn fresh() {}\n");
+    r.put("image.png", [0x89, b'P', b'N', b'G', 13, 10, 26, 10]);
+    r.put("untitled.binfile", [0xff, 0xfe, 0xf1]);
+    let out = r.run(&["--diff"]).0;
+    assert!(
+        out.contains("removed\told") && out.contains("added\tfresh"),
+        "{out}"
+    );
+}

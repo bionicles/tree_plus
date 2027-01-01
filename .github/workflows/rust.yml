@@ -77,6 +77,12 @@ jobs:
       - name: Clippy
         if: runner.os == 'Linux'
         run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Verify both staged crates in a fresh target directory
+        if: runner.os == 'Linux'
+        run: cargo package --locked --workspace --target-dir "$RUNNER_TEMP/packaged"
+      - name: Check the core without SQLite
+        if: runner.os == 'Linux'
+        run: cargo check --locked -p tree_plus_core --no-default-features
       - name: Test
         run: cargo test --locked --workspace --all-features
       - name: Compare Rust CLI with Python language dispatch

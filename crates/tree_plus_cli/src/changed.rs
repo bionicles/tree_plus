@@ -82,14 +82,18 @@ pub fn files(seeds: &[String]) -> io::Result<HashSet<PathBuf>> {
 use crate::{agent::display_path, graph::Record};
 use std::collections::BTreeMap;
 use tree_plus_core::{
-    extract::{read_source, snapshot},
+    extract::{is_binary_bytes, read_source, snapshot},
     ignore::{parse_ignore, IgnorePatterns},
     TreePlusConfig,
 };
 
 type Symbols<'a> = BTreeMap<(String, String, usize), (usize, &'a [u8])>;
 fn symbols<'a>(file: &Path, bytes: &'a [u8], config: &TreePlusConfig) -> io::Result<Symbols<'a>> {
+    let outline = snapshot(file, bytes, config).map_err(io::Error::other)?;
     let mut result = BTreeMap::new();
+    if outline.declarations.is_empty() {
+        return Ok(result);
+    }
     let mut names = Vec::<String>::new();
     let mut seen = BTreeMap::new();
     let mut lines = vec![0];
@@ -99,10 +103,7 @@ fn symbols<'a>(file: &Path, bytes: &'a [u8], config: &TreePlusConfig) -> io::Res
             .enumerate()
             .filter_map(|(i, &b)| (b == b'\n').then_some(i + 1)),
     );
-    for d in snapshot(file, bytes, config)
-        .map_err(io::Error::other)?
-        .declarations
-    {
+    for d in outline.declarations {
         let name = match d.parent {
             Some(i) => format!("{}::{}", names[i], d.name),
             None => d.name,
@@ -162,6 +163,8 @@ pub fn diff(seeds: &[String], config: &TreePlusConfig) -> io::Result<Vec<Record>
                 .starts_with(&scope)
                 || ignore.matches_path(&rel)
                 || file.is_symlink()
+                || file.is_dir()
+                || file.metadata().is_ok_and(|m| m.len() > 16 * 1024 * 1024)
                 || !visited.insert(file.clone())
             {
                 continue;
@@ -192,11 +195,20 @@ pub fn diff(seeds: &[String], config: &TreePlusConfig) -> io::Result<Vec<Record>
             } else {
                 Vec::new()
             };
-            if old.iter().chain(&new).take(1024).any(|&b| b == 0) {
+            if [&old, &new].iter().any(|data| {
+                is_binary_bytes(&data[..data.len().min(1024)]) || std::str::from_utf8(data).is_err()
+            }) {
                 continue;
             }
-            let mut before = symbols(&file, &old, config)?;
-            let after = symbols(&file, &new, config)?;
+            let (Ok(mut before), Ok(after)) =
+                (symbols(&file, &old, config), symbols(&file, &new, config))
+            else {
+                eprintln!(
+                    "tprs: skipped unreadable snapshot for {}",
+                    display_path(&file.to_string_lossy(), &cwd)
+                );
+                continue;
+            };
             let mut add = |name: String, line: usize, kind: &str| {
                 results.push(Record {
                     path: display_path(&file.to_string_lossy(), &cwd),

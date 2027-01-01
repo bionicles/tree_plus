@@ -1,10 +1,12 @@
 # Tree Plus changelog
 
-## Unreleased
+## 2.0.0-alpha.2
+
+Unreleased development build.
 
 - Added a reproducible open-source accuracy audit, Astro headings and recovery of incomplete JavaScript functions. Filtered SQL constraints, repeated Erlang clauses, shader parameter macros and several kinds of local binding.
 - Added Homebrew installation, notebook and language routes, and more precise Blood outlines.
-- Added lexical repository queries, Git declaration summaries, incremental watch and read-only MCP tools.
+- Added syntax-aware and lexical repository queries, Git declaration summaries, incremental watch and read-only MCP tools.
 - Added seeded robustness checks and Linux time and memory ceilings. Recursive scans skip file symlinks.
 
 ## 2.0.0-alpha.1
