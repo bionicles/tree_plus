@@ -59,7 +59,7 @@ It does not guarantee identical Python formatting, body ranges or every syntax f
   MLIR recognizes named modules and functions.
 - Agda, Rocq/Coq, F*, Dafny, TLA+, Idris, Odin, Nim, Hare, V and Carbon
   have line-based outlines. `.v` uses Rocq declaration keywords to distinguish V.
-- Astro uses TypeScript frontmatter and inline scripts. SCSS recognizes
+- Astro uses TypeScript frontmatter, HTML headings and inline scripts. SCSS recognizes
   mixins and selectors. JSX arrow components and GraphQL extensions,
   fragments and subscriptions have distinct kinds.
 - Dockerfile stages, Helm templates and charts, CUE definitions, Kubernetes
@@ -89,3 +89,39 @@ the historical snapshots. Add a failing probe or fixture before changing a rule.
 
 Use the [ranked follow-up list](language-triage.csv) to prioritize richer
 parsers, especially for nested scopes, comments and visibility.
+
+## Measure misses and extra declarations
+
+The [accuracy corpus](../tests/accuracy.tsv) specifies filenames, inclusive
+line ranges, source URLs, SHA-256 digests and expected names. Zero ranges use
+the whole file. The smaller excerpts include unfinished declarations and
+negative cases. Some use a different extension to select a dialect. Sources
+include GitHub Linguist samples, Anomaly Blood, Triton, Kubernetes, Helm,
+DuckDB, Linux, Chromium, Rust, and a few Tree Plus fixtures. Each downloaded
+excerpt must match its digest before extraction. Review changed upstream
+files before updating hashes or labels.
+
+```sh
+python3 tests/accuracy.py target/debug/tprs /tmp/tprs-samples --fetch --check
+```
+
+Omit `--fetch` for offline runs after populating the cache. Manual Rust CI
+runs include this check. Each row compares exact name multisets, including
+duplicate names. Expected names include named fields, table columns and
+container declarations. Chart names replace the YAML name key. Local
+variables inside functions and SQL constraints are excluded. SQLite cases
+compare table names. The test does not measure kinds, spans or binding resolution.
+
+With the first 112 cases, commit `6dbdb2f` returned 232 matches, two misses
+and ten extras. The misses were a truncated JavaScript function and an Astro
+heading. Extras included shader macros, local bindings, repeated Erlang
+clauses and a SQL constraint. The updated scanner matched all 234 labels.
+Six additional samples contributed 20 matches, including three complete
+files from the benchmark repositories. The final set covers 118 cases in
+110 language, framework or format groups. These small examples were used
+to improve extraction. They are regression tests and cannot establish
+accuracy on an arbitrary project.
+
+Next, prioritize grammar-backed SQL for nested table and view definitions,
+then syntax-aware scopes for OCaml and GDScript. Add independent projects
+and whole-file labels before using these results to estimate precision or recall.

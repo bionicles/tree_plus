@@ -90,6 +90,11 @@ jobs:
           python3 tests/robustness.py target/debug/tprs
           python3 tests/performance.py target/debug/tprs
 
+      - name: Compare pinned source excerpts on manual runs
+        if: runner.os == 'Linux' && github.event_name == 'workflow_dispatch'
+        timeout-minutes: 12
+        run: python3 tests/accuracy.py target/debug/tprs "$RUNNER_TEMP/accuracy" --fetch --check
+
   required:
     name: Rust required
     if: always()

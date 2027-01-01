@@ -718,3 +718,22 @@ fn watch_refreshes_on_edit() {
     assert!(first.unwrap().contains("before"));
     assert!(second.unwrap().contains("update"));
 }
+
+#[test]
+fn real_source_regressions() {
+    let r = Repo::new();
+    for (file,src,names) in [
+        ("a.metal","kernel void render(\n const PARAM(float) *data,\n uint index) {}",vec!["render"]),
+        ("b.mysql","CREATE TABLE users (\n id int,\n PRIMARY KEY (id)\n);",vec!["users","id"]),
+        ("c.astro","---\nconst label = '<h1>skip</h1>';\n---\n<h1>Try <em>this</em></h1>\n<script>function go(){}</script>",vec!["label","Try this","go"]),
+        ("d.ha","export fn test() void = {\n const local = 1;\n};",vec!["test"]),
+        ("e.js","function run(argv) {\n  var app = getApp()\n  app.start()\n",vec!["run"]),
+        ("f.gd","func test():\n    var local = 2\nvar field = 1",vec!["test","field"]),
+    ]{
+        r.put(file,src);
+        let json=r.json(&["--json",file]);
+        let ds=json["tree"]["outline"]["declarations"].as_array().unwrap();
+        assert_eq!(ds.iter().map(|d|d["name"].as_str().unwrap()).collect::<Vec<_>>(),names,"{file}");
+        if file=="e.js" { assert_eq!(json["tree"]["outline"]["recovered"],true); }
+    }
+}

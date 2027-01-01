@@ -20,10 +20,12 @@ pub(crate) fn extract(
         language: ext[1..].into(),
         ..Default::default()
     };
+    let mut markup = 0;
     if ext == ".astro" {
         static FRONT: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r"(?ms)\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$").unwrap());
         if let Some(front) = FRONT.captures(source) {
+            markup = front.get(0).unwrap().end();
             let mut script = extract_map(Language::TypeScript, &front[1], deps, map)?;
             for d in &mut script.declarations {
                 d.start_line += 1;
@@ -38,8 +40,9 @@ pub(crate) fn extract(
             out = script;
         }
     }
-    let (mut previous, mut offset) = (0, 0);
-    for captures in BLOCK.captures_iter(source) {
+    let (mut previous, mut offset) = (markup, source[..markup].matches('\n').count());
+    let markup_offset = offset;
+    for captures in BLOCK.captures_iter(&source[markup..]) {
         let Some(body) = captures.get(2) else {
             continue;
         };
@@ -53,8 +56,10 @@ pub(crate) fn extract(
             Some("js" | "jsx" | "javascript") | None => Language::JavaScript,
             _ => continue,
         };
-        offset += source[previous..body.start()].matches('\n').count();
-        previous = body.start();
+        offset += source[previous..markup + body.start()]
+            .matches('\n')
+            .count();
+        previous = markup + body.start();
         let block = extract_map(language, body.as_str(), deps, map)?;
         out.recovered |= block.recovered;
         if out.error_line.is_none() {
@@ -71,6 +76,28 @@ pub(crate) fn extract(
             import.start_line += offset;
             import.end_line += offset;
             out.imports.push(import);
+        }
+    }
+    if ext == ".astro" {
+        // Keep heading and script coordinates in the original component.
+        let html = extract_map(Language::Html, &source[markup..], false, map)?;
+        let base = out.declarations.len();
+        for mut d in html.declarations {
+            d.start_line += markup_offset;
+            d.end_line += markup_offset;
+            d.parent = d.parent.map(|p| p + base);
+            out.declarations.push(d);
+        }
+        let mut entries: Vec<_> = std::mem::take(&mut out.declarations)
+            .into_iter()
+            .enumerate()
+            .collect();
+        entries.sort_by_key(|(_, d)| d.start_line);
+        let mut indices = vec![0; entries.len()];
+        for (index, (old, mut d)) in entries.into_iter().enumerate() {
+            indices[old] = index;
+            d.parent = d.parent.map(|p| indices[p]);
+            out.declarations.push(d);
         }
     }
     Ok(out)

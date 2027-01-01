@@ -520,6 +520,9 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
     };
     let mut in_comment = false;
     let mut depth = 0i32;
+    let mut local_after = None;
+    let mut skip_header_until = 0;
+    let mut continuation = false;
     let mut lines = source.lines().enumerate().peekable();
     while let Some((i, raw)) = lines.next() {
         let mut line = raw.trim();
@@ -537,7 +540,14 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
         if line.is_empty() || line.starts_with("//") {
             continue;
         }
-        if matches!(language, "wgsl" | "glsl" | "metal") {
+        let indent = raw.len() - raw.trim_start().len();
+        if local_after.is_some_and(|start| indent <= start) {
+            local_after = None;
+        }
+        let clause = continuation;
+        continuation =
+            language == "erlang" && line.split('%').next().unwrap().trim_end().ends_with(';');
+        if matches!(language, "wgsl" | "glsl" | "metal" | "hare") {
             let nested = depth > 0;
             for b in line.split("//").next().unwrap().bytes() {
                 match b {
@@ -546,7 +556,7 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                     _ => {}
                 }
             }
-            if nested {
+            if nested || i < skip_header_until {
                 continue;
             }
         }
@@ -596,6 +606,29 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
             if name.is_empty() {
                 continue;
             }
+            if local_after.is_some()
+                && matches!(
+                    (language, kind),
+                    ("ocaml", "let") | ("gdscript", "var" | "const")
+                )
+            {
+                continue;
+            }
+            if matches!(
+                (language, kind),
+                ("ocaml", "let") | ("gdscript", "function")
+            ) {
+                local_after = Some(indent);
+            }
+            if clause
+                && kind == "function"
+                && out
+                    .declarations
+                    .last()
+                    .is_some_and(|d| d.name == name && d.kind == kind)
+            {
+                continue;
+            }
             // Bound lookahead on malformed signatures and leave subsequent
             // declarations untouched when no closing parenthesis is found.
             let (left, right) = if language == "tcl" {
@@ -631,6 +664,9 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                         break;
                     }
                 }
+            }
+            if matches!(language, "metal" | "glsl" | "wgsl") {
+                skip_header_until = end_line;
             }
             let line = header.as_ref();
             let signature = match language {

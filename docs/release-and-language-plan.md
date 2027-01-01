@@ -1,27 +1,24 @@
 # Rust release and language plan
 
-Snapshot taken 2026-12-12. Lean support has merged. See [Tier 1 validation](tier1.md) for the Rust extractor updates. Publishing remains future work.
+## 1. Ship the Rust CLI
 
-## 1. Make the CLI installable from crates.io
+[2.0.0-alpha.1](https://github.com/bionicles/tree_plus/releases/tag/v2.0.0-alpha.1)
+ships the Rust CLI as checksummed archives for x86-64 Linux, Apple Silicon macOS
+and x86-64 Windows. See the [installation guide](../README.md#install) for
+Homebrew and source installs. Use the GitHub source build for changes since
+alpha.1, including the [agent queries](../README.md#repository-intelligence-on-main).
 
-**Proposed outcome.** A user runs `cargo install tree_plus --locked --bin tprs` without displacing the Python command. Installing both Rust binaries remains possible. Keep the library as `tree_plus_core`. Rename the CLI package from `tree_plus_cli` to `tree_plus` if the registry name is available. Keep the directory name to avoid breaking local installs.
+The CLI package is now `tree_plus` and shares its implementation between two
+entry points. Its exact `tree_plus_core` dependency allows Cargo to stage
+both packages together. Both archives include README and license files.
+Workspace packaging and a publish dry run passed for the prerelease.
+Registry publication still requires an authorized crates.io publisher.
+Follow [the release checklist](releasing.md) on the tagged commit to publish
+the same source as the binaries, then verify an isolated install from the registry.
 
-### Packaging evidence
-
-- The workspace is at `2.0.0-alpha.1`. The manifest builds `tprs` and `tree_plus` from one file. Cargo warns about the duplicate target path.
-- `cargo package --allow-dirty --offline --no-verify -p tree_plus_cli` failed because the path dependency on `tree_plus_core` lacks a version. The equivalent core command produced an archive and warned that locked `pin-project-lite 0.2.17` was yanked. This check did not verify the packaged build.
-- Neither package list included the root license, README or shared test fixtures. Several integration tests reach outside the package. Test the checkout and the distributed artifacts separately.
-- The crates.io API returned 404 for `tree_plus`, `tree_plus_cli`, `tree_plus_core` and `tprs` at inspection time. Recheck names, hyphen equivalents, ownership and publishing credentials before choosing final names. A lookup does not reserve a name.
-
-### Release sequence
-
-1. Choose a matching prerelease version for both packages. Add a matching version requirement alongside the core path in the CLI manifest. Keep the version in sync when cutting releases. Move the common entry point to a module with two small binary wrappers. Update package references, README install examples, CI and benches together.
-2. Include package-specific README files, dual license text, repository, keywords, categories and a tested minimum Rust version. Resolve the yanked lockfile entry with a targeted update. Review `cargo package --list` for both packages. Keep fixtures portable or explicitly run checkout-only tests in workspace CI.
-3. Require formatting, Clippy with warnings denied, workspace tests on Linux/macOS/Windows, a core build without SQLite and real CLI smoke tests. Before calling the release stable, cover symlink loops, ignored seed ancestors, Unicode byte boundaries in source slices, malformed files, early pipe closure and large inputs. Track time and peak memory on pinned inputs. Test both binary names.
-4. In a clean checkout, verify `cargo package -p tree_plus_core` and `cargo publish --dry-run -p tree_plus_core`. Test the CLI against the packaged core in a temporary registry or isolated project. A standalone CLI dry run against crates.io may need the core version to be indexed first.
-5. At release time, publish the core first. Once it resolves from the registry, repeat package verification and the publish dry run for the CLI using its final package name. Inspect contents, publish the CLI, then install from the registry into an empty temporary root with the exact version and `--locked`. Check help, version, both binaries, the Lean examples and a mixed-language tree. Record checksums and tag the tested revision.
-
-Cargo references: [publishing](https://doc.rust-lang.org/cargo/reference/publishing.html), [multiple dependency locations](https://doc.rust-lang.org/cargo/reference/specifying-dependencies.html#multiple-locations), [publish dry runs](https://doc.rust-lang.org/cargo/commands/cargo-publish.html).
+Before stable, set and test a minimum Rust version, confirm registry installation
+and review the [benchmark results](performance.md) and the
+[open-source accuracy corpus](language-roadmap.md#measure-misses-and-extra-declarations).
 
 ## 2. Triage every language from the chart
 
