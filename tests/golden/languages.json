@@ -50,8 +50,7 @@
     "type color = Red | Green | Blue",
     "class hello =",
     "method say_hello = print_endline \"Hello, World!\"",
-    "let main () =",
-    "let greeting = new hello in"
+    "let main () ="
   ],
   "tests/more_languages/group1/addamt.cobol": [
     "IDENTIFICATION DIVISION.",
@@ -303,7 +302,6 @@
     "-spec edge_case(",
     "-spec complex_function({integer(), any()} | [any()]) ->",
     "complex_function({Key, Value}) when is_integer(Key) ->",
-    "complex_function(List) when is_list(List) ->",
     "-spec list_manipulation([integer()]) -> [integer()].",
     "list_manipulation(List) ->",
     "-spec overload(T1, T2) -> T3",

@@ -157,7 +157,19 @@ pub(super) fn extract(ext: &str, file: &str, s: &str) -> Option<Outline> {
                     items[p].end_line = line;
                     if t.contains(';') {
                         stack.pop();
-                    } else if !t.starts_with(['-', ')', '(']) {
+                    } else if !t.starts_with(['-', ')', '('])
+                        && !matches!(
+                            t.split_whitespace().next()?.to_ascii_uppercase().as_str(),
+                            "PRIMARY"
+                                | "FOREIGN"
+                                | "UNIQUE"
+                                | "CHECK"
+                                | "CONSTRAINT"
+                                | "KEY"
+                                | "INDEX"
+                                | "EXCLUDE"
+                        )
+                    {
                         items.push(item(
                             "column",
                             t.split_whitespace().next()?,

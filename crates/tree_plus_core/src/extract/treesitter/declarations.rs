@@ -145,6 +145,22 @@ pub(crate) fn extract_map(
             tree = retry;
         }
     }
+    // A single missing final brace can turn the whole function into ERROR.
+    // Accept a retry only if it fixes all syntax errors and retain the diagnostic.
+    let mut repaired = None;
+    if recovered
+        && matches!(lang, JavaScript | TypeScript | Tsx)
+        && source.len() <= 1024 * 1024
+        && source.contains('{')
+    {
+        let retry_source = format!("{source}\n}}");
+        let retry = parse(&retry_source, &grammar.into())?;
+        if !retry.root_node().has_error() {
+            repaired = Some((retry_source, source.lines().count().max(1)));
+            tree = retry;
+        }
+    }
+    let source = repaired.as_ref().map_or(source, |(s, _)| s.as_str());
     let root = tree.root_node();
     let mut exports = Exports::default();
     if matches!(lang, Python | TypeScript | Tsx | JavaScript) {
@@ -332,6 +348,11 @@ pub(crate) fn extract_map(
     }
     if lang == Swift {
         super::swift::retain_extensions(&mut declarations);
+    }
+    if let Some((_, last)) = &repaired {
+        for d in &mut declarations {
+            d.end_line = d.end_line.min(*last);
+        }
     }
     Ok(Outline {
         language: language.into(),
