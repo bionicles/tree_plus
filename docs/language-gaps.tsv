@@ -47,3 +47,4 @@ extra	typst	typ	heading	Overview	= Overview
 deferred	tcl	tcl	function	start	proc start {x} {
 extra	vue	vue	function	load	<script setup lang="ts">function load(): void {}</script>
 extra	svelte	svelte	function	load	<script>export function load() {}</script>
+extra	blood	blood	function	load	pub fn load() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }

@@ -5,6 +5,7 @@
 //! Dispatch order and special cases deliberately mirror
 //! `tree_plus_src/parse_file.py` because legacy behavior depends on them.
 
+mod blood;
 pub mod data;
 mod languages;
 pub mod lean;
@@ -204,6 +205,8 @@ pub(crate) fn try_extract_components(
                 || matches!(ext.as_str(), ".cxx" | ".hh" | ".hxx" | ".ipp" | ".ixx"))
         {
             Some(treesitter::cpp::extract(&full_content, config.no_macros)?)
+        } else if ext == ".blood" {
+            Some(blood::extract(filename, &full_content))
         } else if matches!(ext.as_str(), ".vue" | ".svelte") {
             Some(treesitter::component::extract(
                 &ext,

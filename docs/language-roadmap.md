@@ -10,7 +10,7 @@ select Objective-C and other files use MATLAB.
 | CLI audit | Verified routes |
 |---|---:|
 | Python extensions and special filenames | 84 of 84 |
-| Additional routes in the gap manifest | 34 |
+| Additional routes in the gap manifest | 35 |
 | Missing Python routes | 0 |
 
 A route is a lowercased extension, compound suffix or special filename.
@@ -28,8 +28,14 @@ Rust additions such as `.kts` and `.mjs`.
   APL, Fortran and COBOL.
 - Document and infrastructure support includes HTML titles, headings and named
   landmarks, LaTeX, Isabelle, Terraform and Cap'n Proto.
-- The additional language entries cover Dart, Elixir, Crystal, VBA, SAS,
+- The additional language entries cover Blood, Dart, Elixir, Crystal, VBA, SAS,
   GLSL, HCL, CSS, GDScript, Mojo, Gleam, Nix, Solidity, Typst, Vue and Svelte.
+
+[Blood](https://github.com/anomalyco/blood/blob/main/docs/guide/language.md)
+outlines cover namespaces, dotted functions, types, traits, implementations,
+services, layers and named tests. Function headers retain effect sets and
+contracts. `--public` excludes `priv` declarations and `--kind test` finds
+test blocks. The scanner also extracts the package name from `package.blood`.
 
 Vue and Svelte use the existing JavaScript, JSX, TypeScript and TSX parsers
 for inline script blocks. The parser preserves file line numbers across blocks.
