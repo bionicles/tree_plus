@@ -1,0 +1,24 @@
+name: Homebrew
+on:
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - '.github/workflows/homebrew.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-latest
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_ANALYTICS: 1
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install and test packaged CLI
+        run: |
+          brew tap bionicles/tree-plus "$GITHUB_WORKSPACE"
+          brew install bionicles/tree-plus/tprs
+          brew test bionicles/tree-plus/tprs

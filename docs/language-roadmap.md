@@ -10,7 +10,7 @@ select Objective-C and other files use MATLAB.
 | CLI audit | Verified routes |
 |---|---:|
 | Python extensions and special filenames | 84 of 84 |
-| Additional routes in the gap manifest | 35 |
+| Additional routes in the gap manifest | 70 |
 | Missing Python routes | 0 |
 
 A route is a lowercased extension, compound suffix or special filename.
@@ -49,6 +49,27 @@ Visibility uses explicit access modifiers and conventions such as Zig and
 Gleam exports, local Lua functions and Dart underscores. Other declarations
 default to visible. The audit checks representative symbol extraction.
 It does not guarantee identical Python formatting, body ranges or every syntax form.
+
+## Additions since alpha.1
+
+- Notebooks map Markdown headings and declarations from Python, Rust, Bash,
+  JavaScript or TypeScript code cells. Positions refer to the cell source
+  in the JSON file. Output cells are never parsed as code.
+- CUDA `__global__` and Python `@triton.jit` functions have kind `kernel`.
+  MLIR recognizes named modules and functions.
+- Agda, Rocq/Coq, F*, Dafny, TLA+, Idris, Odin, Nim, Hare, V and Carbon
+  have line-based outlines. `.v` uses Rocq declaration keywords to distinguish V.
+- Astro uses TypeScript frontmatter and inline scripts. SCSS recognizes
+  mixins and selectors. JSX arrow components and GraphQL extensions,
+  fragments and subscriptions have distinct kinds.
+- Dockerfile stages, Helm templates and charts, CUE definitions, Kubernetes
+  metadata names and Pulumi YAML resources are recognized. No templates run.
+- Groovy, Delphi, ABAP, Apex, Prisma and Roc have line scanners. SQL sources
+  recognize PostgreSQL, MySQL and DuckDB DDL, including macros. Use
+  `.postgres.sql`, `.mysql.sql` and `.duckdb.sql` for explicit dialects.
+  These are static SQL outlines. Database connections are unnecessary.
+- Blood service members inherit visibility. Mojo accepts inline attributes
+  and Gleam has public filtering tests.
 
 ## Reproduce the audit
 

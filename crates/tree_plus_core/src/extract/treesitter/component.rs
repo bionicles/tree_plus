@@ -20,6 +20,24 @@ pub(crate) fn extract(
         language: ext[1..].into(),
         ..Default::default()
     };
+    if ext == ".astro" {
+        static FRONT: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?ms)\A---[ \t]*\r?\n(.*?)^---[ \t]*\r?$").unwrap());
+        if let Some(front) = FRONT.captures(source) {
+            let mut script = extract_map(Language::TypeScript, &front[1], deps, map)?;
+            for d in &mut script.declarations {
+                d.start_line += 1;
+                d.end_line += 1;
+            }
+            for i in &mut script.imports {
+                i.start_line += 1;
+                i.end_line += 1;
+            }
+            script.error_line = script.error_line.map(|n| n + 1);
+            script.language = "astro".into();
+            out = script;
+        }
+    }
     let (mut previous, mut offset) = (0, 0);
     for captures in BLOCK.captures_iter(source) {
         let Some(body) = captures.get(2) else {

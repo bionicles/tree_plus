@@ -48,7 +48,14 @@ pub(super) fn declaration(
     let (kind, name, signature) = match n.kind() {
         "function_definition" | "class_definition" => {
             let kind = if n.kind() == "function_definition" {
-                "def"
+                if outer
+                    .named_children(&mut outer.walk())
+                    .any(|a| a.kind() == "decorator" && text(a, s).starts_with("@triton.jit"))
+                {
+                    "kernel"
+                } else {
+                    "def"
+                }
             } else {
                 "class"
             };

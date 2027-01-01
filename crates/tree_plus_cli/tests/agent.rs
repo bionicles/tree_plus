@@ -476,3 +476,126 @@ fn skips_oversized_sources_before_allocating() {
         .unwrap()
         .contains("byte limit"));
 }
+
+#[test]
+fn ecosystem_declarations() {
+    let r = Repo::new();
+    for (path, source, kind, name) in [
+        (
+            "compute.py",
+            "import triton\n@triton.jit\ndef add(x):\n    pass",
+            "kernel",
+            "add",
+        ),
+        (
+            "kernel.cu",
+            "__global__ void add(float* xs) {}",
+            "kernel",
+            "add",
+        ),
+        (
+            "api.graphql",
+            "extend type Account {\n balance: Int\n}",
+            "extend",
+            "Account",
+        ),
+        (
+            "api.gql",
+            "subscription Watch { news }",
+            "subscription",
+            "Watch",
+        ),
+        (
+            "Card.jsx",
+            "export const Card = () => <aside />;",
+            "component",
+            "Card",
+        ),
+        (
+            "card.astro",
+            "---\nexport function title() { return 1 }\n---\n<h1>Page</h1>",
+            "function",
+            "title",
+        ),
+        (
+            "Dockerfile",
+            "FROM rust:latest AS builder\nRUN true",
+            "stage",
+            "builder",
+        ),
+        (
+            "manifest.yaml",
+            "apiVersion: v1\nkind: Service\nmetadata:\n  name: gateway",
+            "Service",
+            "gateway",
+        ),
+        (
+            "Chart.yaml",
+            "apiVersion: v2\nname: my-chart\nversion: 0.2.0",
+            "chart",
+            "my-chart",
+        ),
+        (
+            "Pulumi.yaml",
+            "name: demo\nruntime: yaml\nresources:\n  bucket:\n    type: aws:s3:Bucket",
+            "resource",
+            "bucket",
+        ),
+        (
+            "analysis.ipynb",
+            r##"{"cells":[{"cell_type":"markdown","source":["# Report"]},{"cell_type":"code","source":["def run():\n","    pass"],"outputs":[{"text":["def fake(): pass"]}]}],"metadata":{"language_info":{"name":"python"}}}"##,
+            "def",
+            "run",
+        ),
+        (
+            "data.blood",
+            "pub service Store {\n  fn get() -> u64\n}",
+            "function",
+            "get",
+        ),
+        (
+            "gpu.mojo",
+            "@always_inline fn update(x: Int) -> Int:",
+            "function",
+            "update",
+        ),
+        (
+            "module.gleam",
+            "pub const greeting = \"Hi\"",
+            "const",
+            "greeting",
+        ),
+    ] {
+        r.put(path, source);
+        let json = r.json(&["--json", path]);
+        let ds = &json["tree"]["outline"]["declarations"];
+        assert!(
+            ds.as_array()
+                .is_some_and(|v| v.iter().any(|d| d["kind"] == kind && d["name"] == name)),
+            "{path}: {ds}"
+        );
+        assert!(!json.to_string().contains("fake"));
+    }
+}
+
+#[test]
+fn language_specific_visibility_and_recovery() {
+    let r = Repo::new();
+    r.put(
+        "store.blood",
+        "priv service Local {\n fn secret() -> u64\n}\nservice Shared {\n fn visible() -> u64\n}\n",
+    );
+    let (s, _) = r.run(&["--agent", "--public", "store.blood"]);
+    assert!(s.contains("visible") && !s.contains("secret"), "{s}");
+    r.put(
+        "lib.gleam",
+        "pub type Message { Hello }\npub fn go(x: Int) { x }\nfn hidden() { 42 }",
+    );
+    let (s, _) = r.run(&["--agent", "--public", "lib.gleam"]);
+    assert!(s.contains("Message") && s.contains("go(") && !s.contains("hidden"));
+    r.put("broken.ipynb", "{\"cells\": [");
+    assert_eq!(
+        r.json(&["--json", "broken.ipynb"])["tree"]["outline"]["recovered"],
+        true
+    );
+}

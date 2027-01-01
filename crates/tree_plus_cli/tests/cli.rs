@@ -87,7 +87,9 @@ fn renders_this_repository() {
     let out = tree_plus(&["-c", "."]);
     assert!(out.status.success());
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("📁 tree_plus ("));
+    let root = repo_root();
+    let folder = root.file_name().unwrap().to_string_lossy();
+    assert!(stdout.contains(&format!("📁 {folder} (")));
     assert!(stdout.contains("README.md"));
 }
 
