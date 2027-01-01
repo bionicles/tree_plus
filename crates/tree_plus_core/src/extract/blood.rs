@@ -25,6 +25,7 @@ struct Header {
     parens: usize,
     effects: usize,
     body: bool,
+    depth: usize,
 }
 
 impl Header {
@@ -50,6 +51,8 @@ impl Header {
                     pos += end + 2;
                 }
                 "//" => return if self.body { header } else { before },
+                "{" if self.body => self.depth += 1,
+                "}" if self.body || self.effects == 0 => self.depth = self.depth.saturating_sub(1),
                 _ if self.body => continue,
                 "(" => self.parens += 1,
                 ")" => self.parens = self.parens.saturating_sub(1),
@@ -64,6 +67,7 @@ impl Header {
                     {
                         header = before;
                         self.body = true;
+                        self.depth += 1;
                         continue;
                     }
                     self.effects += 1;
@@ -82,8 +86,13 @@ pub(super) fn extract(filename: &str, source: &str) -> Outline {
         ..Default::default()
     };
     let mut state = Header::default();
+    let mut owners = Vec::<(usize, usize)>::new();
     let mut lines = source.lines().enumerate().peekable();
     while let Some((i, line)) = lines.next() {
+        let depth = state.depth;
+        while owners.last().is_some_and(|(level, _)| *level > depth) {
+            owners.pop();
+        }
         state.body = false;
         state.parens = 0;
         state.effects = 0;
@@ -140,13 +149,19 @@ pub(super) fn extract(filename: &str, source: &str) -> Outline {
             signature.push_str(state.scan(next).trim_end_matches([';', ' ']));
             end_line = n + 1;
         }
+        let parent = owners.last().map(|(_, index)| *index);
+        if state.depth > depth && matches!(kind, "trait" | "service" | "layer" | "impl") {
+            owners.push((state.depth, out.declarations.len()));
+        }
         out.declarations.push(Declaration {
+            parent,
             kind: if kind == "fn" { "function" } else { kind }.into(),
             name: c[kind_index + 1].trim().into(),
             signature,
             start_line: i + 1,
             end_line,
-            public: c.get(1).is_none_or(|m| m.as_str() != "priv"),
+            public: parent.is_none_or(|p| out.declarations[p].public)
+                && c.get(1).is_none_or(|m| m.as_str() != "priv"),
             test: kind == "test",
             ..Default::default()
         });

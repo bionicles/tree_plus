@@ -115,6 +115,7 @@ pub fn extract(ext: &str, s: &str) -> Result<Outline, ExtractError> {
                         | "steps"
                         | "paths"
                         | "metadata"
+                        | "resources"
                         | "info"
                         | "methods"
                         | "params"
@@ -152,6 +153,58 @@ pub fn extract(ext: &str, s: &str) -> Result<Outline, ExtractError> {
         let at = stack.len();
         stack.extend(next.named_children(&mut next.walk()).map(|c| (c, owner)));
         stack[at..].reverse();
+    }
+    Ok(out)
+}
+
+/// Give selected infrastructure manifests semantic names without emitting values
+/// from unrelated configuration fields. Keep ordinary keys and their parents.
+pub fn extract_file(ext: &str, file: &str, s: &str) -> Result<Outline, ExtractError> {
+    let mut out = extract(ext, s)?;
+    if out.language != "yaml" {
+        return Ok(out);
+    }
+    let mut resource_kind = None;
+    let mut api = false;
+    for index in 0..out.declarations.len() {
+        let (before, rest) = out.declarations.split_at_mut(index);
+        let d = &mut rest[0];
+        let section = d.parent.map(|p| before[p].name.as_str());
+        if section.is_none() && d.name == "apiVersion" {
+            api = true;
+            resource_kind = None;
+        }
+        if section.is_none() && d.name == "kind" {
+            resource_kind = d
+                .signature
+                .strip_prefix("kind: ")
+                .map(|s| s.trim_matches(['"', '\'']).to_owned());
+        }
+        if file.eq_ignore_ascii_case("Pulumi.yaml") && section == Some("resources") {
+            d.kind = "resource".into();
+            out.language = "pulumi".into();
+        }
+        if d.name != "name" {
+            continue;
+        }
+        let Some(name) = d
+            .signature
+            .strip_prefix("name: ")
+            .map(|v| v.trim_matches(['"', '\'']).to_string())
+        else {
+            continue;
+        };
+        if section.is_none() && file.eq_ignore_ascii_case("Chart.yaml") {
+            d.kind = "chart".into();
+            out.language = "helm".into();
+        } else if api && section == Some("metadata") && resource_kind.is_some() {
+            d.kind = resource_kind.take().unwrap();
+            out.language = "kubernetes".into();
+        } else {
+            continue;
+        }
+        d.signature = format!("{} {name}", d.kind);
+        d.name = name;
     }
     Ok(out)
 }

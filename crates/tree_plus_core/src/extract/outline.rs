@@ -183,7 +183,14 @@ impl Query {
                         || match k.as_str() {
                             "function" | "fn" | "func" | "fun" | "def" => matches!(
                                 kind,
-                                "fn" | "function" | "func" | "fun" | "def" | "method" | "prototype"
+                                "fn" | "function"
+                                    | "func"
+                                    | "fun"
+                                    | "def"
+                                    | "method"
+                                    | "prototype"
+                                    | "kernel"
+                                    | "component"
                             ),
                             "test" => d.test,
                             _ => false,

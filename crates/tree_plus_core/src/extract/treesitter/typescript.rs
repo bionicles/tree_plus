@@ -204,7 +204,11 @@ pub(super) fn declaration(
                             &s[outer.start_byte()..base.named_child(0)?.start_byte()]
                         );
                     }
-                    if v.kind() == "class" {
+                    if v.child_by_field_name("body").is_some_and(|b| {
+                        matches!(b.kind(), "jsx_element" | "jsx_self_closing_element")
+                    }) {
+                        "component"
+                    } else if v.kind() == "class" {
                         "class"
                     } else {
                         "function"

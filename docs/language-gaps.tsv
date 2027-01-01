@@ -48,3 +48,28 @@ deferred	tcl	tcl	function	start	proc start {x} {
 extra	vue	vue	function	load	<script setup lang="ts">function load(): void {}</script>
 extra	svelte	svelte	function	load	<script>export function load() {}</script>
 extra	blood	blood	function	load	pub fn load() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() }
+extra	mlir	mlir	function	multiply	func.func @multiply(%a: i32) -> i32 {
+extra	agda	agda	module	Lib.Example	module Lib.Example where
+extra	rocq	v rocq coq	lemma	identity	Lemma identity : forall n : nat, n = n.
+extra	fstar	fst fsti	let	add	let rec add (a:int) (b:int) = a + b
+extra	dafny	dfy	method	Main	method Main() {
+extra	tla	tla	module	Counter	---- MODULE Counter ----
+extra	idris	idr lidr	function	hello	hello : String -> String
+extra	odin	odin	function	main	main :: proc() {
+extra	nim	nim nims	function	read	proc read*(path: string): string =
+extra	hare	ha	function	main	export fn main() void = {
+extra	v	v	function	main	pub fn main() {
+extra	carbon	carbon	function	Main	fn Main() -> i32 {
+extra	scss	scss	mixin	rounded	@mixin rounded($radius) {
+extra	dockerfile	dockerfile	stage	builder	FROM node:22 AS builder
+extra	cue	cue	definition	#Server	#Server: {
+extra	groovy	groovy gradle gvy	function	run	def run(String message) {
+extra	delphi	pas dpr dpk	procedure	TApp.Run	procedure TApp.Run;
+extra	abap	abap	method	load	METHOD load.
+extra	apex	cls	trigger	BeforeSave	trigger BeforeSave on Account (before insert) {
+extra	prisma	prisma	model	User	model User {
+extra	roc	roc	function	square	square = |x| x * x
+extra	postgresql	pgsql psql plpgsql	function	account_id	CREATE OR REPLACE FUNCTION account_id() RETURNS int AS $$
+extra	mysql	mysql	table	users	CREATE TABLE IF NOT EXISTS `users` (id int);
+extra	duckdb	duckdb.sql	macro	double_it	CREATE MACRO double_it(x) AS x * 2;
+extra	helm	tpl	template	app.name	{{- define "app.name" -}}

@@ -12,6 +12,7 @@ pub mod lean;
 mod located;
 pub mod markdown;
 pub mod markers;
+mod notebook;
 pub mod outline;
 mod redact;
 pub mod simple;
@@ -184,6 +185,18 @@ pub(crate) fn try_extract_components(
     let full_content =
         String::from_utf8(raw).map_err(|e| ExtractError::Parse(e.utf8_error().to_string()))?;
     let filename = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    let lower = filename.to_ascii_lowercase();
+    let ext = if lower == "dockerfile" || lower.starts_with("dockerfile.") {
+        ".dockerfile".to_string()
+    } else if lower.ends_with(".duckdb.sql") {
+        ".duckdb.sql".into()
+    } else if lower.ends_with(".mysql.sql") {
+        ".mysql".into()
+    } else if lower.ends_with(".postgres.sql") {
+        ".pgsql".into()
+    } else {
+        ext
+    };
     let cache = config
         .cache
         .as_ref()
@@ -217,14 +230,34 @@ pub(crate) fn try_extract_components(
             && !treesitter::c_cpp::looks_like_cpp(&full_content)
         {
             Some(treesitter::c::extract(&full_content, config.no_macros)?)
+        } else if matches!(ext.as_str(), ".cu" | ".cuh") && config.source_map {
+            let mut o = treesitter::cpp::extract(&full_content, config.no_macros)?;
+            o.language = "cuda".into();
+            for d in &mut o.declarations {
+                if d.kind == "function"
+                    && d.signature
+                        .split_whitespace()
+                        .any(|word| word == "__global__")
+                {
+                    d.kind = "kernel".into();
+                }
+            }
+            Some(o)
         } else if config.source_map
             && (C_EXTENSIONS.contains(&ext.as_str())
                 || matches!(ext.as_str(), ".cxx" | ".hh" | ".hxx" | ".ipp" | ".ixx"))
         {
             Some(treesitter::cpp::extract(&full_content, config.no_macros)?)
+        } else if ext == ".ipynb" {
+            Some(notebook::extract(&full_content, config.dependencies)?)
+        } else if matches!(
+            ext.as_str(),
+            ".pgsql" | ".psql" | ".plpgsql" | ".mysql" | ".duckdb.sql" | ".gql"
+        ) {
+            located::extract(&ext, filename, &full_content)
         } else if ext == ".blood" {
             Some(blood::extract(filename, &full_content))
-        } else if matches!(ext.as_str(), ".vue" | ".svelte") {
+        } else if matches!(ext.as_str(), ".vue" | ".svelte" | ".astro") {
             Some(treesitter::component::extract(
                 &ext,
                 &full_content,
@@ -242,7 +275,11 @@ pub(crate) fn try_extract_components(
             && (matches!(ext.as_str(), ".toml" | ".yml" | ".yaml")
                 || (ext == ".json" && full_content.trim_start().starts_with('{')))
         {
-            Some(treesitter::manifest::extract(&ext, &full_content)?)
+            Some(treesitter::manifest::extract_file(
+                &ext,
+                filename,
+                &full_content,
+            )?)
         } else if config.source_map && matches!(ext.as_str(), ".csv" | ".jsonl") {
             let labels = if ext == ".csv" {
                 data::extract_csv(full_content.lines().next().unwrap_or_default())?

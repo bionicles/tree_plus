@@ -24,6 +24,9 @@ pub(super) fn extract(ext: &str, file: &str, s: &str) -> Option<Outline> {
         ".md" | ".markdown" | ".mdx" | ".mdc" => "markdown",
         ".rst" => "rst",
         ".sql" => "sql",
+        ".pgsql" | ".psql" | ".plpgsql" => "postgresql",
+        ".mysql" => "mysql",
+        ".duckdb.sql" => "duckdb",
         ".graphql" | ".gql" => "graphql",
         ".proto" => "protobuf",
         ".txt" if file.contains("requirements") => "requirements",
@@ -130,14 +133,14 @@ pub(super) fn extract(ext: &str, file: &str, s: &str) -> Option<Outline> {
                     items.push(item("task", &task, &task, line, None))
                 }
             }
-            "sql" => {
+            "sql" | "mysql" | "postgresql" | "duckdb" => {
                 static CREATE: LazyLock<Regex> = LazyLock::new(|| {
-                    Regex::new(r#"(?i)^create\s+(?:or\s+replace\s+)?(?:unique\s+)?(table|view|function|procedure|index|type|trigger)\s+(?:if\s+not\s+exists\s+)?([^\s(;]+)"#).unwrap()
+                    Regex::new(r#"(?i)^create\s+(?:or\s+replace\s+)?(?:(?:unique|temp|temporary|unlogged|materialized)\s+)*(table|view|function|procedure|index|type|trigger|database|schema|sequence|macro|extension|policy|domain)\s+(?:if\s+not\s+exists\s+)?([^\s(;]+)"#).unwrap()
                 });
                 if let Some(c) = CREATE.captures(t) {
                     let mut d = item(
                         &c[1].to_ascii_lowercase(),
-                        c[2].trim_matches('"'),
+                        c[2].trim_matches(['"', '`']),
                         &c[0],
                         line,
                         None,
@@ -176,6 +179,13 @@ pub(super) fn extract(ext: &str, file: &str, s: &str) -> Option<Outline> {
                 let mut words = sig.split_whitespace();
                 let Some(first) = words.next() else { continue };
                 let (kind, name) = match first {
+                    "extend" if language == "graphql" => {
+                        words.next();
+                        ("extend", words.next().unwrap_or_default())
+                    }
+                    "fragment" | "subscription" | "directive" if language == "graphql" => {
+                        (first, words.next().unwrap_or(first).split('(').next()?)
+                    }
                     "service" | "message" | "rpc" | "type" | "enum" | "interface" | "input"
                     | "scalar" | "union" | "query" | "mutation" | "package" | "syntax"
                     | "extend" | "oneof" => {

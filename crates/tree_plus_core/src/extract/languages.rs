@@ -18,6 +18,186 @@ macro_rules! rules {
 
 fn detect(ext: &str, source: &str) -> Option<(&'static str, Rules)> {
     Some(match ext {
+        ".mlir" => (
+            "mlir",
+            rules! {
+                "function" => r"(?:func\.func|llvm\.func|gpu\.func|tt\.func|func)\s+(?:(?:private|public|internal)\s+)?@([\w.$-]+)",
+                "module" => r"(?:gpu\.)?module\s+@([\w.$-]+)"
+            },
+        ),
+        ".agda" | ".lagda" => (
+            "agda",
+            rules! {
+                "" => r"(module|record|data|field|pattern)\s+([^\s:]+)",
+                "function" => r"([^\s:]+)\s+:\s+"
+            },
+        ),
+        ".v" | ".rocq" | ".coq"
+            if ext != ".v"
+                || source.lines().any(|l| {
+                    l.trim_start().starts_with("From ")
+                        || matches!(
+                            l.split_whitespace().next(),
+                            Some(
+                                "Lemma"
+                                    | "Theorem"
+                                    | "Proof."
+                                    | "Require"
+                                    | "Definition"
+                                    | "Inductive"
+                                    | "Fixpoint"
+                                    | "Module"
+                                    | "Section"
+                                    | "Record"
+                                    | "Example"
+                                    | "Goal"
+                            )
+                        )
+                }) =>
+        {
+            (
+                "rocq",
+                rules! {
+                    "" => r"(?:(?:Local|Global|Program|Polymorphic|Export)\s+)*(Lemma|Theorem|Corollary|Proposition|Fact|Example|Definition|Axiom|Inductive|CoInductive|Fixpoint|CoFixpoint|Module|Section|Record|Class|Instance|Ltac)\s+([\w']+)"
+                },
+            )
+        }
+        ".fst" | ".fsti" => (
+            "fstar",
+            rules! {
+                "" => r"(?:(?:private|assume|unfold|inline_for_extraction|noeq)\s+)*(module|let|val|type|class|effect|exception)\s+(?:rec\s+)?([\w.']+)"
+            },
+        ),
+        ".dfy" => (
+            "dafny",
+            rules! {
+                "" => r"(?:(?:ghost|static|opaque|abstract|least|greatest)\s+)*(method|function|lemma|class|module|predicate|datatype|type|trait|newtype|iterator|const)\s+(?:method\s+)?(?:\{:[^}]*\}\s*)?([\w.']+)"
+            },
+        ),
+        ".tla" => (
+            "tla",
+            rules! {
+                "module" => r"-+\s*MODULE\s+(\w+)",
+                "" => r"(THEOREM|LEMMA|CONSTANTS?|VARIABLES?)\s+(\w+)",
+                "operator" => r"(?:LOCAL\s+)?(\w+)(?:\([^)]*\))?\s*=="
+            },
+        ),
+        ".idr" | ".lidr" => (
+            "idris",
+            rules! {
+                "" => r"(?:>\s*)?(?:public export\s+|export\s+)?(module|record|data|interface|namespace|implementation)\s+([\w.']+)",
+                "function" => r"(?:>\s*)?(?:public export\s+|export\s+)?([\w']+)\s*:\s+"
+            },
+        ),
+        ".odin" => (
+            "odin",
+            rules! {
+                "function" => r"(\w+)\s*::\s*proc\b",
+                "type" => r"(\w+)\s*::\s*(?:struct|union|enum|distinct|bit_field)\b",
+                "package" => r"package\s+(\w+)"
+            },
+        ),
+        ".nim" | ".nims" => (
+            "nim",
+            rules! {
+                "function" => r"(?:proc|func|method|iterator|converter)\s+([\w.]+|`[^`]+`)",
+                "" => r"(template|macro|type|const)\s+(\w+)",
+                "type" => r"(\w+)\*?\s*=\s*(?:ref\s+)?(?:object|enum|distinct)\b"
+            },
+        ),
+        ".ha" => (
+            "hare",
+            rules! {
+                "function" => r"(?:export\s+)?fn\s+(\w+)",
+                "" => r"(?:export\s+)?(type|def|let|const)\s+(\w+)"
+            },
+        ),
+        ".v" => (
+            "v",
+            rules! {
+                "function" => r"(?:pub\s+)?fn\s+(?:\([^)]*\)\s*)?([\w.]+)",
+                "" => r"(?:pub\s+)?(module|struct|interface|type|enum|const)\s+(\w+)"
+            },
+        ),
+        ".carbon" => (
+            "carbon",
+            rules! {
+                "function" => r"(?:(?:private|protected|virtual|abstract|impl)\s+)*fn\s+([\w.]+)",
+                "" => r"(package|class|interface|namespace|choice|alias)\s+(\w+)"
+            },
+        ),
+        ".scss" => (
+            "scss",
+            rules! {
+                "" => r"@(mixin|function|keyframes|layer)\s+([\w-]+)",
+                "variable" => r"\$([\w-]+)\s*:",
+                "selector" => r"([.#&:\[\w*][^{};]*)\{"
+            },
+        ),
+        ".dockerfile" => (
+            "dockerfile",
+            rules! {
+                "stage"=>r"(?i)FROM\s+(?:--platform=\S+\s+)?\S+\s+AS\s+([\w.-]+)",
+                "image"=>r"(?i)FROM\s+(?:--platform=\S+\s+)?(\S+)",
+                ""=>r"(?i)(ARG|ENV|EXPOSE|WORKDIR|USER)\s+([^\s=]+)"
+            },
+        ),
+        ".cue" => (
+            "cue",
+            rules! {
+                "package"=>r"package\s+(\w+)",
+                "definition"=>r"(_?#[\w-]+)\s*:",
+                "field"=>r"([\w-]+)[!?]?\s*:"
+            },
+        ),
+        ".groovy" | ".gradle" | ".gvy" => (
+            "groovy",
+            rules! {
+                ""=>r"(?:(?:public|private|abstract|final|static)\s+)*(class|interface|trait|enum|package|task)\s+([\w.]+)",
+                "function"=>r"(?:(?:static|public|private|protected|final)\s+)*(?:def|void|[A-Z]\w*(?:<[^>]+>)?)\s+(\w+)\s*\(",
+                "task"=>r#"tasks\.(?:register|create)\(\s*['"]([^'"]+)"#
+            },
+        ),
+        ".pas" | ".dpr" | ".dpk" => (
+            "delphi",
+            rules! {
+                ""=>r"(?i)(?:class\s+)?(unit|program|library|package|procedure|function|constructor|destructor|property)\s+([\w.]+)",
+                "type"=>r"(?i)(\w+)\s*=\s*(?:class|record|interface)\b"
+            },
+        ),
+        ".abap" => (
+            "abap",
+            rules! {
+                ""=>r"(?i)(CLASS|INTERFACE|METHOD|METHODS|CLASS-METHODS|REPORT|FUNCTION|FORM|MODULE)\s+([\w/~]+)"
+            },
+        ),
+        ".cls" | ".trigger" => (
+            "apex",
+            rules! {
+                ""=>r"(?i)(?:(?:public|private|global|with|without|inherited|sharing|virtual|abstract)\s+)*(class|interface|enum|trigger)\s+(\w+)",
+                "method"=>r"(?i)(?:@\w+\s+)*(?:public|global|private|protected|static|testmethod)\s+(?:(?:virtual|override|static|testmethod)\s+)*[\w.<>,]+\s+(\w+)\s*\("
+            },
+        ),
+        ".prisma" => (
+            "prisma",
+            rules! {
+                ""=>r"(model|enum|type|generator|datasource|view)\s+(\w+)"
+            },
+        ),
+        ".roc" => (
+            "roc",
+            rules! {
+                "function"=>r"(\w+)\s*=\s*(?:\||\\)",
+                "type"=>r"([A-Z]\w*)\b[^:=]*(?::=|:)",
+                "binding"=>r"([a-z]\w*)\s*[:=]"
+            },
+        ),
+        ".tpl" => (
+            "helm",
+            rules! {
+                "template"=>r#"\{\{-?\s*(?:define|block)\s+"([^"]+)""#
+            },
+        ),
         ".php" => (
             "php",
             rules! {
@@ -278,7 +458,7 @@ fn detect(ext: &str, source: &str) -> Option<(&'static str, Rules)> {
         ".mojo" | ".🔥" => (
             "mojo",
             rules! {
-                "function" => r"(?:fn|def)\s+(\w+)",
+                "function" => r"(?:@\w+(?:\([^)]*\))?\s+)*(?:fn|def)\s+(\w+)",
                 "" => r"(struct|trait|alias)\s+(\w+)"
             },
         ),
@@ -333,7 +513,8 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
         "ocaml" | "fsharp" | "isabelle" | "wolfram" => Some(("(*", "*)")),
         "julia" => Some(("#=", "=#")),
         "lua" => Some(("--[[", "]]")),
-        "php" | "dart" | "scala" | "metal" | "glsl" | "wgsl" | "css" | "solidity"
+        "groovy" | "apex" | "carbon" | "v" | "odin" | "scss" | "prisma" | "dafny" | "cue"
+        | "php" | "dart" | "scala" | "metal" | "glsl" | "wgsl" | "css" | "solidity"
         | "objective-c" | "terraform" | "hcl" | "sas" | "nix" => Some(("/*", "*/")),
         _ => None,
     };
@@ -471,7 +652,12 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                         .trim_end_matches(';')
                         .to_owned()
                 }
+                "dockerfile" if matches!(kind.to_ascii_lowercase().as_str(), "arg" | "env") => {
+                    format!("{kind} {name}")
+                }
                 "nix" => name.clone(),
+                "groovy" | "apex" | "carbon" | "v" | "odin" | "scss" | "prisma" | "dafny"
+                | "cue" | "hare" | "mlir" => line.split('{').next().unwrap().trim_end().to_owned(),
                 "terraform" | "hcl" | "css" | "zig" | "wgsl" | "metal" | "glsl" | "php"
                 | "scala" | "powershell" | "solidity" | "dart" | "gleam" | "perl" | "capnp"
                 | "r" => line
@@ -490,6 +676,9 @@ pub(super) fn extract(ext: &str, source: &str) -> Option<Outline> {
                 )
             }) && match language {
                 "zig" | "gleam" => line.starts_with("pub ") || line.starts_with("export "),
+                "v" => line.starts_with("pub "),
+                "hare" => line.starts_with("export "),
+                "nim" => line.contains(&format!("{name}*")),
                 "lua" => !line.starts_with("local "),
                 "dart" => !name.starts_with('_'),
                 _ => true,

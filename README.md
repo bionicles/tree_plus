@@ -9,7 +9,16 @@ or install both Rust binaries to also get `tree_plus`.
 
 ## Install
 
-Install from GitHub with a Rust toolchain and a C/C++ compiler.
+Install the [2.0.0-alpha.1 binaries](https://github.com/bionicles/tree_plus/releases/tag/v2.0.0-alpha.1)
+on Apple Silicon macOS, x86-64 Linux or x86-64 Windows. For Homebrew on
+Apple Silicon or x86-64 Linux, use the project tap.
+
+```sh
+brew tap bionicles/tree-plus https://github.com/bionicles/tree_plus.git
+brew install bionicles/tree-plus/tprs
+```
+
+For changes since the prerelease, install from GitHub with a Rust toolchain and a C/C++ compiler.
 
 ```sh
 cargo install --locked --git https://github.com/bionicles/tree_plus --bin tprs tree_plus
