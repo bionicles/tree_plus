@@ -9,12 +9,13 @@ caused substantial variation. Use these results to estimate scale.
 
 | Project | Tracked paths | Declarations | Seconds per run | Peak RSS in KiB |
 |---|---:|---:|---|---:|
+| [Chromium](https://github.com/chromium/chromium/tree/46b94f28ccb82388dd2065e9c2b96883817345ca) | 526,591 | 5,097,961 | 414.412 | 691,728 |
 | [Linux](https://github.com/torvalds/linux/tree/4282ca8931bb8199f569bb2bb46752b22b6b31f4) | 98,477 | 6,377,326 | 146.746, 257.531, 112.346 | 163,780 |
 | [Rust](https://github.com/rust-lang/rust/tree/8fa4b7bfca30a67e44bb3fd5bb0ce33099975313) | 65,786 | 486,956 | 63.284, 90.375, 141.348 | 456,432 |
 
 Tracked paths come from `git ls-files`. Counts exclude ignored files, unsupported
 formats and any declarations missed by extractors. No external dependencies
-or submodules were fetched. Linux and Rust counts were stable across three scans.
+or submodules were fetched. Linux and Rust counts were stable across three scans. Chromium ran once, without the separate DEPS checkouts.
 
 ## Selected directories
 
