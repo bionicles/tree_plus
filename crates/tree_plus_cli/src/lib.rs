@@ -151,7 +151,7 @@ struct Cli {
     /// Rank compact declaration records by name, path and local references.
     #[arg(long, group = "analysis")]
     rank: Option<String>,
-    /// List lexical reference sites for a symbol.
+    /// List candidate reference sites for a symbol.
     #[arg(long, group = "analysis")]
     references: Option<String>,
     /// List possible calls to indexed names.

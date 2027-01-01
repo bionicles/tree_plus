@@ -4,7 +4,7 @@ members = ["crates/tree_plus_core", "crates/tree_plus_cli"]
 
 [workspace.package]
 readme = "README.md"
-version = "2.0.0-alpha.1"
+version = "2.0.0-alpha.2"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/bionicles/tree_plus"

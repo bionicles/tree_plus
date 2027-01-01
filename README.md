@@ -66,8 +66,8 @@ tprs --watch --names crates
 
 Ranking favors exact names, then substring and path matches, with a bonus for
 public declarations and frequently referenced names. References, call edges
-and breadth-first impact results are candidates. Rust, C, C++, CUDA, C#, Java, Go, Python,
-JavaScript, TypeScript and TSX use Tree-sitter identifiers and call sites.
+and breadth-first impact results are candidates. Rust, C, C++, CUDA, C#,
+Java, Go, Python, JavaScript, TypeScript and TSX use Tree-sitter identifiers and call sites.
 Other languages use a lexical fallback that recognizes common comments,
 quotes and same-line calls. Check the reported sites when names overlap,
 imports use aliases or dispatch is dynamic. Reference and impact queries
@@ -78,7 +78,8 @@ Text records are tab separated, starting with `path:line`. With `--json`,
 queries return `schema_version: 1` and `records` containing path, line, kind,
 target and optional source. Ordinary maps keep the versioned `tree` envelope.
 Git summaries compare HEAD with files on disk, including untracked and deleted
-files. Binary, oversized and non-UTF-8 files are skipped. Summaries match declarations by parent, kind, name and occurrence. Changes
+files. Binary, oversized and non-UTF-8 files are skipped. Summaries match
+declarations by parent, kind, name and occurrence. Changes
 to nested declarations also affect their containers. Watch mode polls every
 second, reuses unchanged cached outlines and emits changed snapshots only.
 Text frames start with `---` and JSON emits one object per line.
@@ -200,8 +201,8 @@ as `outline.recovered`. Lean uses its own scanner and cannot certify syntax.
 Files outside these languages may have only `components`. The JSON keeps
 signatures and ranges even when text formatting flags are set.
 
-The walker skips file and directory symlinks during recursion and respects ignored directories below
-each seed. An unmatched `-g` filter yields zero files. Set
+During recursion the walker skips file and directory symlinks and respects
+ignored directories below each seed. An unmatched `-g` filter yields zero files. Set
 `RAYON_NUM_THREADS` to override the default of up to 16 parser workers.
 See the [Tier 1 checks and measurements](docs/tier1.md).
 
