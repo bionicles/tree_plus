@@ -83,6 +83,13 @@ jobs:
         if: runner.os == 'Linux'
         run: python3 tests/check_language_coverage.py target/debug/tprs
 
+      - name: Check malformed sources and regression ceilings
+        if: runner.os == 'Linux'
+        timeout-minutes: 4
+        run: |
+          python3 tests/robustness.py target/debug/tprs
+          python3 tests/performance.py target/debug/tprs
+
   required:
     name: Rust required
     if: always()

@@ -51,6 +51,49 @@ Source declarations show inclusive, one-based ranges such as `:L8-13` by
 default. Use `--no-line-numbers` to hide ranges in text. The explicit `-n`
 flag still works. Timing is available on stderr with `--debug`.
 
+### Repository intelligence on main
+
+Use a GitHub or checkout build for these commands.
+
+```sh
+tprs --rank "cache read" -T gpt-4o --budget 1200 crates
+tprs --references read_source crates
+tprs --calls --json crates
+tprs --impact read_source crates
+tprs --diff .
+tprs --watch --names crates
+```
+
+Ranking favors exact names, then substring and path matches, with a bonus for
+public declarations and frequently referenced names. References, call edges
+and breadth-first impact results are lexical candidates. Check the reported
+sites when names overlap, strings contain interpolation or dispatch is dynamic.
+The lexer recognizes common comments, quotes and same-line calls to indexed
+identifiers. It does not resolve types or aliases. Analysis stops after 500,000
+reference records. Narrow the paths for large projects.
+
+Text records are tab separated, starting with `path:line`. With `--json`,
+queries return `schema_version: 1` and `records` containing path, line, kind,
+target and optional source. Ordinary maps keep the versioned `tree` envelope.
+Git summaries compare HEAD with files on disk, including untracked and deleted
+files. They match declarations by parent, kind, name and occurrence. Changes
+to nested declarations also affect their containers. Watch mode polls every
+second, reuses unchanged cached outlines and emits changed snapshots only.
+Text frames start with `---` and JSON emits one object per line.
+
+For MCP clients, configure a stdio server with the installed executable and
+a trusted project directory.
+
+```json
+{"mcpServers":{"tree_plus":{"command":"tprs","args":["--mcp","--cache","/path/to/project"]}}}
+```
+
+The read-only tools are `repository_map`, `rank`, `references`, `calls` and
+`impact`. Pass `query` to rank, references and impact. Each accepts a token
+`budget` from 1 to 32,000 (default 4,000). Choose the tokenizer at startup.
+Clients cannot change the scan paths. Review results before sharing private
+code. See the [performance measurements](docs/performance.md).
+
 ### Agent workflows
 
 ```sh

@@ -32,7 +32,7 @@ pub enum ExtractError {
 pub type ExtractResult = Result<Vec<String>, ExtractError>;
 
 /// Bound allocation even if a file grows between metadata and read.
-pub(crate) fn read_source(path: &Path) -> std::io::Result<Vec<u8>> {
+pub fn read_source(path: &Path) -> std::io::Result<Vec<u8>> {
     use std::io::{Error, Read};
     const LIMIT: u64 = 16 * 1024 * 1024;
     let f = std::fs::File::open(path)?;
@@ -524,4 +524,26 @@ fn component_scripts_keep_file_positions() {
         [("first", 3), ("second", 7)]
     );
     assert_eq!(map.imports[0].start_line, 6);
+}
+
+/// Extract a historical source blob with the same filters as a live map.
+pub fn snapshot(
+    path: &Path,
+    bytes: &[u8],
+    config: &crate::TreePlusConfig,
+) -> Result<outline::Outline, ExtractError> {
+    let mut o = None;
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err(ExtractError::Parse("snapshot exceeds 16 MiB".into()));
+    }
+    if !matches!(
+        path.extension()
+            .and_then(|s| s.to_str())
+            .map(str::to_lowercase)
+            .as_deref(),
+        Some("db" | "sqlite")
+    ) {
+        try_extract_components(path, Some(bytes.to_vec()), config, &mut o)?;
+    }
+    Ok(o.unwrap_or_default())
 }

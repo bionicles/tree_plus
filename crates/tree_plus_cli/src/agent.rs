@@ -28,7 +28,7 @@ pub fn diagnostics(root: &TreePlus, debug: bool) {
     }
 }
 
-fn clean(s: &str) -> String {
+pub(crate) fn clean(s: &str) -> String {
     // Keep one physical line per record, even for control characters in paths.
     let mut out = String::new();
     for c in s.chars() {
@@ -41,7 +41,7 @@ fn clean(s: &str) -> String {
     out
 }
 
-fn display_path(p: &str, cwd: &Path) -> String {
+pub(crate) fn display_path(p: &str, cwd: &Path) -> String {
     let p = Path::new(p);
     let local = p
         .strip_prefix(cwd)
